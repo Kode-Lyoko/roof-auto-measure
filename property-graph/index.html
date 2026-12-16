@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0d0f">
+<title>Property graph</title>
+<meta name="claude:search" content="A property measurement graph for home inspections: trace a house on a top-down aerial screenshot or a grid to get linear feet and square feet, draw gutter, exclusion and treatment lines and attic or crawl areas, place findings markers and measure distances. Dark, iPad-friendly sketch and takeoff tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root,:root[data-theme]{color-scheme:dark;--bg:#121416;--card:#1c2024;--ink:#e6e2d8;--mute:#a3a9ae;--line:#343a40;--deep:#a8321c;--acc:#d79a2b;--accbg:#2b2114;--chip:#2a2f34;--on:#e0a84a;--onbg:#2a2418;--red:#e0553a;--redtx:#ff7a4d;--redbg:#2b1a14}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+header{display:flex;align-items:center;gap:10px;height:62px;padding:0 14px;background:#0b0d0f;border-bottom:2px solid var(--acc)}
+header h1{margin:0;font:700 24px "Barlow Condensed",Inter,sans-serif;text-transform:uppercase;letter-spacing:.08em}
+header span{color:var(--mute);font-size:14px}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.pri{background:var(--acc);border-color:var(--acc);color:#121416}
+button.sm{padding:4px 10px;font-size:14px}
+button.danger{border-color:var(--red);color:var(--redtx);background:transparent}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input[type=text]{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
+input[type=checkbox]{accent-color:var(--acc);width:22px;height:22px}
+.chk{display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:500}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hint{color:var(--mute);font-size:14px}
+.toast{position:fixed;left:50%;top:130px;transform:translate(-50%,-10px);background:#0b0d0f;border:1px solid var(--acc);color:var(--ink);padding:10px 16px;border-radius:10px;font-size:15px;opacity:0;pointer-events:none;z-index:50;max-width:90vw}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@media(prefers-reduced-motion:no-preference){.toast{transition:opacity .2s,transform .2s}}
+</style>
+</head>
+<body data-view="graph">
+<header><h1>Property graph</h1><span>Trace, measure, mark findings</span></header>
+<section id="graph" aria-label="Property graph"></section>
+<div class="toast" id="toast" role="status"></div>
+<script src="graph.js"></script>
+</body>
+</html>

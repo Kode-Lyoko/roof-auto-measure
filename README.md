@@ -1,8 +1,25 @@
-# Roof auto-measure
+# Orkin tools
 
-Type an address and get the roof edge (gutter line) in linear feet, the estimated structure linear feet and square feet, roof footprint, sloped roof area and pitch. Uses Google's Geocoding API and Solar API (building insights + roof mask). Companion to the Property graph and Customer Notes Builder.
+Snapshot of each tool's live code, taken December 16, 2026. Each folder is a standalone web page: open its `index.html`.
 
-- The Google API key is typed into the page and saved only in that browser (localStorage). It is never in this repo.
-- Restrict the key in Google Cloud to: Geocoding API and Solar API, and to the website address this page is served from.
-- Structure is estimated 1.25 ft inside the roof edge; verify one wall on site.
-- `vendor/geotiff-2.1.3.js` is geotiff.js (MIT, see `vendor/geotiff-LICENSE`).
+| Folder | What it is |
+| --- | --- |
+| `prospector-311/` | THE PROSPECTOR, Branch 311 |
+| `prospector-311-tester/` | Tester copy of the Prospector |
+| `prospector-984/` | THE PROSPECTOR, Branch 984 |
+| `contractor-311/` | The ContRACtor, Branch 311 |
+| `contractor-test-kit/` | Test scripts for the ContRACtor |
+| `customer-notes-builder/` | Customer Notes Builder |
+| `customer-notes-builder-tester/` | Tester copy of the Customer Notes Builder |
+| `property-graph/` | Property graph |
+| `roof-auto-measure/` | Roof auto-measure (has its own README) |
+| `contractor-build-guide/`, `prospector-build-guide/` | How to build each tool for another branch |
+| `upgrade-spec-schedule/` | Upgrade spec and schedule |
+| `older/` | Earlier standalone copies: the call lists, PROTool 984 and the November 21 Prospector |
+| `other/` | Pages that aren't Orkin tools: Daily debriefing, Wrong Ticker |
+
+## Not included
+
+`saved-reports.json`, the Orkin report data that loads into the Prospector and ContRACtor, is left out on purpose because it holds customer information. `.gitignore` blocks it. Load reports in the tool itself.
+
+Some example names, addresses and an account number in code comments were replaced with made-up ones. Nothing else was changed.

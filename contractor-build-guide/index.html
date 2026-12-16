@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>THE CONTRACTOR — build it for any branch</title>
+<style>
+:root{--ink:#14171c;--dim:#5f6672;--line:#e3e5e9;--red:#d71920;--bg:#f6f6f7}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:880px;margin:0 auto;padding:28px 20px 60px;background:#fff;min-height:100vh;box-sizing:border-box}
+h1{font-size:28px;line-height:1.2;margin:0 0 12px;border-bottom:4px solid var(--red);padding-bottom:12px}
+h2{font-size:21px;margin:36px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+h3{font-size:17px;margin:24px 0 8px}
+a{color:#1f5fa8;overflow-wrap:anywhere}
+code{font:13.5px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#f1f2f4;border-radius:5px;padding:1px 5px}
+pre{background:#14171c;color:#e8eaed;border-radius:10px;padding:14px 16px;overflow-x:auto} pre code{background:none;padding:0;color:inherit}
+table{border-collapse:collapse;width:100%;margin:10px 0 16px;font-size:14.5px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top} th{background:#f1f2f4}
+blockquote{margin:12px 0;padding:10px 16px;border-left:4px solid var(--red);background:#fdf2f2}
+hr{border:0;border-top:1px solid var(--line);margin:28px 0} li{margin:3px 0}
+@media (max-width:600px){main{padding:20px 14px 48px} h1{font-size:23px} table{font-size:13.5px}}
+@media print{body{background:#fff} main{padding:0} pre{white-space:pre-wrap}}
+</style></head><body><main>
+<h1>THE CONTRACTOR — how to build it for any Orkin branch</h1>
+<p><strong>Written 11/21/2026 for The ContRACtor v0.34 (Branch 311).</strong> The ContRACtor is The Prospector plus the <strong>Home Walk &amp; RAC</strong> tab and the <strong>History</strong> tab. Everything about how reports are read, how territories are assigned, how the data file is built, how it's published and how it's tested is <strong>the same as The Prospector</strong>. This guide uses the Prospector guide (<code>claude/README-replicate-for-any-branch.md</code>) as its base, restates the shared steps, and then covers what is only in The ContRACtor.</p>
+<ul>
+<li><strong>Source code to copy:</strong> <code>tool/the-contractor-branch-311.html</code> in the THSI PROSPECTOR project (matches live v0.34).</li>
+<li><strong>Live Branch 311 tool:</strong> https://claude.ai/artifact/Y2WDXXNgUHWuUQhRneqGE9 (slug <code>fb410c16-0572-4c96-883f-afeed274a706</code>)</li>
+<li><strong>Base guide:</strong> THE PROSPECTOR — build it for any branch (<code>claude/README-replicate-for-any-branch.md</code>)</li>
+</ul>
+<hr />
+<h2>1. What the tool is</h2>
+<p>One HTML page (<code>index.html</code>, about 0.7 MB) plus <code>saved-reports.json</code> beside it, published together as a claude.ai artifact.</p>
+<table>
+<thead>
+<tr>
+<th>Tab</th>
+<th>What it does</th>
+<th>Same as The Prospector?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Call List</strong></td>
+<td>ranked accounts, territory owners, cards, scripts, products applied, services to offer, call results, Quick view, exports</td>
+<td>Yes (v0.34 line). It doesn't yet have the Prospector's v1.1–v1.7 card changes; see the upgrade schedule.</td>
+</tr>
+<tr>
+<td><strong>Home Walk &amp; RAC</strong></td>
+<td>customer step → room-by-room walk → outside checklist → opportunities priced from the rate card → RAC financing estimate → customer view → Teams post and management summary. Includes the RAC notes guide (contracts and checklist).</td>
+<td><strong>ContRACtor only</strong></td>
+</tr>
+<tr>
+<td><strong>History</strong></td>
+<td>every call result, email, transfer, appointment and RAC result as searchable events, with a results dashboard, follow-up queue, do-not-contact list and call-log backup</td>
+<td>Folded into a panel in The Prospector</td>
+</tr>
+<tr>
+<td><strong>Schedule</strong></td>
+<td>day builder, Backlog starts, reinspection fill, routing, DSAR image, print page, manager email</td>
+<td>Yes (v0.34 line)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Transfer:</strong> each call-list card has <strong>Send to Home Walk &amp; RAC</strong>. It fills the Customer step on the same page, or saves a customer file (.txt) that the Home Walk can load.</p>
+<hr />
+<h2>2. Collect from the branch (base guide §2, plus RAC items)</h2>
+<p>Collect everything in <strong>base guide §2a–2d</strong>:
+- branch facts and the HSI roster;
+- the territory sheet;
+- the state's calling hours, texting rule, termite zone and insulation target;
+- every report export, attached whole in chat;
+- one DSAR day-tab screenshot.</p>
+<p>Then add the Home Walk &amp; RAC items below. <strong>The Branch Manager must confirm each of them.</strong> Branch 311's values came from the Branch 984 (Monroe, CT) RAC guide and are still marked "confirm".</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Branch 311 value now</th>
+<th>Where it goes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>State sales tax</td>
+<td>6.625% (NJ)</td>
+<td><code>const TAX=0.06625, TAX_LBL='6.625%'</code></td>
+</tr>
+<tr>
+<td>Contract numbers per service</td>
+<td>AG1093 Bait only, AG1103 Direct liquid &amp; bait, AG1272 LeafStopper, 159005 Orkin Therm, …</td>
+<td><code>const S = {</code> (each service's <code>contracts:[…]</code>) and the RAC guide HTML (<code>AG1093</code> chips)</td>
+</tr>
+<tr>
+<td>RAC application contract</td>
+<td>221747</td>
+<td><code>const RACPAPER=[</code></td>
+</tr>
+<tr>
+<td>Paperwork checklist</td>
+<td>7 items (agreement, matching numbers, every box filled, price, signatures, 5-year renewal, collection plan)</td>
+<td><code>const PAPER=[</code></td>
+</tr>
+<tr>
+<td>RAC posting steps</td>
+<td>RAC proposal posted in the Teams chat, Branch Manager CC'd</td>
+<td><code>RACPAPER</code>, Send out step ("Teams post")</td>
+</tr>
+<tr>
+<td>RAC estimate defaults</td>
+<td>22% APR, 90-day deferral</td>
+<td>RAC step defaults (<code>st.rac.apr</code>, search <code>90-day deferral</code>)</td>
+</tr>
+<tr>
+<td>Discount approval tiers</td>
+<td>≤5% Pro, ≤10% Branch Manager, ≤15% Region, above → Division</td>
+<td><code>const APPROVAL=[</code></td>
+</tr>
+<tr>
+<td>Termite pricing table</td>
+<td>NED 2026 rate card full-rate table by linear feet × construction</td>
+<td><code>const TT=[</code>, <code>const TOVER=[</code>, <code>const CONS=[</code></td>
+</tr>
+<tr>
+<td>Service prices</td>
+<td>NED 2026 rate card (bait $1,595 ≤400 ft; OrkinTherm $0.66/in/SF; DryZone $8.35/SF…; LeafStopper $14/$15.50 LF…)</td>
+<td><code>const CALC={</code></td>
+</tr>
+<tr>
+<td>Termite rules</td>
+<td>$2,500 five-year price, $895 free-year rule</td>
+<td>RAC guide checklist + <code>CALC.sentricon</code></td>
+</tr>
+<tr>
+<td>Wildlife and bat rules</td>
+<td>NJ Fish &amp; Wildlife, spring bat cut-off April 30</td>
+<td>Home Walk notes, bat service</td>
+</tr>
+</tbody>
+</table>
+<p>A branch in a <strong>different division</strong> needs its own rate card. Use <code>reference/ned-rate-card-2026-fixed.md</code> as the model for how the 2026 NED card was transcribed and checked (14 formula errors fixed).</p>
+<hr />
+<h2>3. Make the working copy (base guide §3)</h2>
+<ol>
+<li>Read the live ContRACtor (slug above). Other sessions also publish it, so never start from an older copy.</li>
+<li>Save it as <code>the-contractor-branch-&lt;###&gt;.html</code>.</li>
+<li>Set <code>APP_VERSION</code> to <code>v1.0</code> and add a top note: <code>&lt;!-- The ContRACtor v1.0 — Branch ### (date): built from Branch 311 v0.34 --&gt;</code>.</li>
+</ol>
+<hr />
+<h2>4. Shared changes: identical to The Prospector (base guide §4)</h2>
+<p>Make <strong>every</strong> change in base guide §4. The names are the same in both tools:</p>
+<table>
+<thead>
+<tr>
+<th>Base guide §</th>
+<th>What</th>
+<th>ContRACtor note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4a</td>
+<td><code>OWNERS</code>, <code>HOME_HSI</code>, <code>HSI</code>, <code>DEFAULT_NUM</code>, <code>BRANCH_ADDR</code></td>
+<td>The ContRACtor has <strong>no</strong> <code>SCRIPT_NAME</code>/<code>SCRIPT_NUM</code>. Its scripts use the "Your name" box, or the territory owner's name and number when the box is blank (<code>meName</code>, <code>numFor</code>). To sign every script with one person, copy the Prospector v1.4 change.</td>
+</tr>
+<tr>
+<td>4b</td>
+<td>territory rules: <code>DEVON_ZIPS</code>, <code>DEVON_TOWNS</code>, <code>OWNER_BY_COUNTY</code>, <code>owner()</code></td>
+<td>same</td>
+</tr>
+<tr>
+<td>4c</td>
+<td><code>MUNI</code> and <code>ZLL</code> (only for another state)</td>
+<td>same</td>
+</tr>
+<tr>
+<td>4d</td>
+<td>HSI pick lists <code>apHsi</code>, <code>sTerr</code>, <code>hTerr</code>; <code>#owners</code> checkboxes; setup header line; <code>Branch 311</code>, <code>Woodland Park, NJ</code> (about 29 spots)</td>
+<td>The file prefix is <code>contractor-311-</code> (not <code>prospector-311-</code>). There is no <code>slHsi</code> list here.</td>
+</tr>
+<tr>
+<td>4e</td>
+<td>calling hours and state facts</td>
+<td>same</td>
+</tr>
+<tr>
+<td>4f</td>
+<td>holding routes found by route name</td>
+<td>same</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>5. ContRACtor-only changes</h2>
+<h3>5a. Home Walk &amp; RAC script (the second <code>&lt;script&gt;</code> block, starting <code>// ---------- Services and contracts</code>)</h3>
+<table>
+<thead>
+<tr>
+<th>Search for</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>const S = {</code></td>
+<td>every service's <code>contracts</code>, <code>wait</code> and <code>save</code> lines; confirm with the Branch Manager</td>
+</tr>
+<tr>
+<td><code>const TAX=</code></td>
+<td>state sales tax and label</td>
+</tr>
+<tr>
+<td><code>const TT=</code> / <code>TOVER</code> / <code>CONS</code></td>
+<td>the division's termite full-rate table</td>
+</tr>
+<tr>
+<td><code>const CALC={</code></td>
+<td>every rate-card price and minimum</td>
+</tr>
+<tr>
+<td><code>const APPROVAL=</code></td>
+<td>discount approval tiers</td>
+</tr>
+<tr>
+<td><code>const PAPER=</code> / <code>const RACPAPER=</code></td>
+<td>the branch's paperwork checklist, RAC contract number, posting steps</td>
+</tr>
+<tr>
+<td><code>const KEY="pt311-homewalk-v1"</code></td>
+<td><code>pt&lt;###&gt;-homewalk-v1</code>. Keep <code>OLDKEY</code> only when moving an older copy's walk over.</td>
+</tr>
+</tbody>
+</table>
+<h3>5b. RAC notes guide (HTML template <code>&lt;template id="ocTpl"&gt;</code>)</h3>
+<p>This is the static guide shown on the Contracts step: the services with contract chips, "Contracts: check these first", the RAC checklist (<code>rac-checklist-v2</code>) and the notes. Replace the Branch 311 / Branch 984 wording and contract numbers. Keep the line saying they need the Branch Manager's confirmation until they are confirmed.</p>
+<h3>5c. Territory sheet image</h3>
+<p>The Call List has a <strong>"Territory sheet — reference"</strong> fold with the Branch 311 sheet as an embedded image (<code>&lt;details class="tmap"&gt;</code>, a base64 PNG). Replace it with the new branch's sheet, or delete the fold.</p>
+<h3>5d. Transfer code and text exports</h3>
+<ul>
+<li>The transfer code prefix <code>PROTOOL311</code> appears in <code>xferCode()</code> and the Home Walk reader. Change both to <code>PROTOOL&lt;###&gt;</code> together, or the transfer breaks.</li>
+<li>Rename the export titles <code>THE CONTRACTOR: HOME WALK OUTPUT — ORKIN BRANCH 311</code> and <code>THE CONTRACTOR CUSTOMER FILE — ORKIN BRANCH 311</code>.</li>
+</ul>
+<h3>5e. Leave alone</h3>
+<ul>
+<li>The orkin.com, rollins.com and cdc.gov links, and the Orkin Inspect service descriptions.</li>
+<li>The call-log format (<code>app: contractor311</code>). Prospector and ContRACtor backups restore into each other, so keep it.</li>
+</ul>
+<hr />
+<h2>6. Reports → <code>saved-reports.json</code> (base guide §5)</h2>
+<p>Identical to The Prospector: the same report detection by column headers, the same manifest and row-array format, and the same converter. v0.34 adds two things:
+- <strong>Cached and offline start:</strong> the page caches <code>saved-reports.json</code> on the device, draws from the cache at once, and checks for a newer file in the background. "Refresh reports" downloads it again.
+- <strong>Slim file:</strong> the ContRACtor's file keeps only the columns the tool reads. To slim a new branch's file, drop unused columns before writing the JSON. Keep the header row and every column the <code>TYPES</code> tests and readers use (when in doubt, keep the column).</p>
+<p>Later syncs follow <code>claude/report-sync-howto.md</code>. <strong>Each tool has its own <code>saved-reports.json</code></strong>, so a sync has to publish to both The Prospector and The ContRACtor.</p>
+<hr />
+<h2>7. Publish (base guide §6)</h2>
+<ol>
+<li><code>publish_files</code>: <code>index.html</code> and <code>saved-reports.json</code>. Title <code>The ContRACtor — Branch ###</code>.</li>
+<li><code>declare_capabilities</code> with <code>{"downloads": {}}</code>. Without it, every save fails: DSAR image, print page, web page, CSV, customer file, call-log backup.</li>
+<li>Save the code to the project as <code>tool/the-contractor-branch-&lt;###&gt;.html</code> and add a row to <code>claude/00-README.md</code>.</li>
+</ol>
+<hr />
+<h2>8. Test (base guide §7, plus Home Walk &amp; RAC)</h2>
+<p>Run every check in base guide §7, then these:
+- [ ] <strong>Transfer:</strong> "Send to Home Walk &amp; RAC" on a card fills the Customer step (name, account, address, HSI, concern), and the History tab logs "Transferred to Home Walk".
+- [ ] <strong>Walk:</strong> check findings in 3 rooms and outside; the opportunities appear with the right services.
+- [ ] <strong>Pricing:</strong> price one termite bait job (≤400 ft and &gt;400 ft), one OrkinTherm attic and one LeafStopper job. Totals match the rate card by hand.
+- [ ] <strong>Discount tiers:</strong> a 7% discount asks for Branch Manager approval and a 12% discount asks for Region.
+- [ ] <strong>RAC estimate:</strong> APR and deferral defaults are right; payments say they are estimates.
+- [ ] <strong>Tax</strong> shows the state rate on the customer view.
+- [ ] <strong>Teams post and management summary</strong> copy cleanly, with no Branch 311 wording.
+- [ ] <strong>Save failure:</strong> fill the device's storage, and the red "didn't save" banner appears.
+- [ ] <strong>Paperwork checklist</strong> flags an unchecked item in red on the Send out step.</p>
+<hr />
+<h2>9. Ready-to-paste request for Claude</h2>
+<blockquote>
+<p>Build The ContRACtor for Orkin Branch ### (City, ST) following <code>README-contractor-replicate-for-any-branch.md</code> and the base guide <code>README-replicate-for-any-branch.md</code> in the THSI PROSPECTOR project. Start from the live Branch 311 ContRACtor. Branch facts, HSIs and territories: <strong><em>_ (sheet attached). Calling hours: </em></strong>_. Sales tax: <strong><em>_. Rate card: attached (division </em></strong>_). Contract numbers and RAC steps: attached / confirmed by ____. I've attached the full report exports. Build saved-reports.json, publish a new private artifact with the downloads capability, save the code to the project, run the §8 tests and list what still needs the Branch Manager's confirmation.</p>
+</blockquote>
+<hr />
+<h2>10. Confirm with the Branch Manager</h2>
+<p>The base guide §9 items, plus:
+- every contract number, the RAC application number and the posting steps (Teams or other);
+- the termite pricing rules ($2,500 five-year, $895 free year) and the rate card in use;
+- the discount approval tiers;
+- whether wildlife, squirrel and bat work is sold, and the state's bat-season dates;
+- the RAC estimate defaults (APR, deferral) used for customer estimates.</p>
+</main></body></html>

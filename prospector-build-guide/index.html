@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>THE PROSPECTOR — build it for any branch</title>
+<style>
+:root{--ink:#14171c;--dim:#5f6672;--line:#e3e5e9;--red:#d71920;--bg:#f6f6f7}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:860px;margin:0 auto;padding:28px 20px 60px;background:#fff;min-height:100vh;box-sizing:border-box}
+h1{font-size:28px;line-height:1.2;margin:0 0 12px;border-bottom:4px solid var(--red);padding-bottom:12px}
+h2{font-size:21px;margin:36px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+h3{font-size:17px;margin:24px 0 8px}
+a{color:#1f5fa8;overflow-wrap:anywhere}
+code{font:13.5px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#f1f2f4;border-radius:5px;padding:1px 5px}
+pre{background:#14171c;color:#e8eaed;border-radius:10px;padding:14px 16px;overflow-x:auto} pre code{background:none;padding:0;color:inherit}
+table{border-collapse:collapse;width:100%;margin:10px 0 16px;font-size:14.5px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top} th{background:#f1f2f4}
+blockquote{margin:12px 0;padding:10px 16px;border-left:4px solid var(--red);background:#fdf2f2}
+hr{border:0;border-top:1px solid var(--line);margin:28px 0}
+li{margin:3px 0}
+@media (max-width:600px){main{padding:20px 14px 48px} h1{font-size:23px} table{font-size:13.5px}}
+@media print{body{background:#fff} main{padding:0} pre{white-space:pre-wrap}}
+</style></head><body><main>
+<h1>THE PROSPECTOR — how to build it for any Orkin branch</h1>
+<p><strong>Written 11/21/2026 for The Prospector v1.7 (Branch 311).</strong> This is the complete process: what to collect from the branch, what to change in the code, how the reports get into the tool, how to publish, and how to test. Follow it in order and a new branch's copy works the same way Branch 311's does.</p>
+<ul>
+<li><strong>Source code to copy:</strong> <code>tool/the-prospector-branch-311.html</code> in the THSI PROSPECTOR project (it always matches the live tool).</li>
+<li><strong>Live Branch 311 tool:</strong> https://claude.ai/artifact/WhnygRD5ZozaFVt4WRhGjB</li>
+<li><strong>Related tool:</strong> The ContRACtor (<code>tool/the-contractor-branch-311.html</code>, v0.34). It has the same call list and Schedule plus the Home Walk &amp; RAC tab. The ContRACtor section near the end covers the extra steps for it.</li>
+</ul>
+<hr />
+<h2>1. What the tool is</h2>
+<p>One HTML page (<code>index.html</code>, about 0.6 MB) plus one data file beside it (<code>saved-reports.json</code>), published together as a claude.ai artifact.</p>
+<table>
+<thead>
+<tr>
+<th>Tab</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Prospector</strong></td>
+<td>Ranks every account across the branch reports. Each account is assigned to its territory's HSI. Cards show the address, Maps/Zillow links, phone and email, and the Service Pro. A <strong>More</strong> menu holds report angles, account details, products applied (Material Usage), the script with CDC health points, services to offer with objections, <strong>Add to schedule</strong>, <strong>Share this card (.html)</strong>, call results and Do not contact. A "Calls, follow-ups &amp; results" panel holds the follow-up queue, the do-not-contact list and call-log backup/restore.</td>
+</tr>
+<tr>
+<td><strong>Schedule</strong></td>
+<td>Builds a day for any HSI. Confirmed appointments come first, then Backlog starts on that day. It then fills to 6 stops with nearby reinspections from the Unreinspected List, routed with 2-hour S windows and 1-hour RI windows. It exports a print page, a DSAR image (.png) and a manager email draft. On phones it shows stacked cards.</td>
+</tr>
+</tbody>
+</table>
+<p>Data stays on the device: call results, appointments and the call log are in that browser's storage. Each branch copy is a separate artifact, so branches never see each other's data.</p>
+<hr />
+<h2>2. Collect this from the branch first</h2>
+<p>Get every item before touching the code. Anything missing becomes a "confirm with the Branch Manager" item (section 9).</p>
+<h3>2a. Branch facts</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Branch 311 example</th>
+<th>Where it goes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Branch number</td>
+<td>311</td>
+<td>titles, file names, text (section 4d)</td>
+</tr>
+<tr>
+<td>Branch city, state</td>
+<td>Woodland Park, NJ</td>
+<td>text, <code>DEFAULT_NUM</code> comment</td>
+</tr>
+<tr>
+<td>Branch street address</td>
+<td>95 Lackawanna Ave, Woodland Park, NJ 07424</td>
+<td><code>BRANCH_ADDR</code></td>
+</tr>
+<tr>
+<td>Branch main phone (orkin.com/locations page)</td>
+<td>(973) 339-4097</td>
+<td><code>DEFAULT_NUM</code></td>
+</tr>
+<tr>
+<td>Whose copy it is (home HSI)</td>
+<td>Devon</td>
+<td><code>HOME_HSI</code></td>
+</tr>
+<tr>
+<td>Name and number every script is signed with</td>
+<td>Devon Davis, (862) 866-4762</td>
+<td><code>SCRIPT_NAME</code>, <code>SCRIPT_NUM</code></td>
+</tr>
+</tbody>
+</table>
+<h3>2b. HSI roster and territory sheet</h3>
+<p>For each inspector, get the short name, full name, direct number and email, plus the territory rule. Branch 311's territory came from the "Garden State Grinders lead distribution" sheet (<code>image001.png</code>). The sheet decides who owns Starts, Leads, Callbacks, Pro Leads and Customer Concerns. <strong>Use only what the sheet says</strong>; don't guess.</p>
+<p>Territories come in two patterns. Both are handled in <code>owner()</code> (section 4b).
+- <strong>County-based, with ZIP exceptions</strong> (Branch 311). Devon has all of Hudson County plus 11 named Bergen ZIPs. Konae has Warren and the rest of Bergen. Hanif has Essex, Angela has Morris and Sussex, and Luis has Passaic. Everything else goes to Office (Oladipo / the Branch Manager).
+- <strong>Town-based</strong> (Branch 984, Monroe CT). Larry has 13 named towns, Tomie 17 and Jerry 7.</p>
+<h3>2c. State rules and facts</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>NJ value used</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sales call and text hours</td>
+<td>8 a.m.–9 p.m.</td>
+<td>calling-hours check plus 3 text spots (section 4e)</td>
+</tr>
+<tr>
+<td>Texting rule</td>
+<td>only customers who opted in (CRM consent field); confirm with compliance</td>
+<td>same spots</td>
+</tr>
+<tr>
+<td>Termite zone (TIP map)</td>
+<td>NJ = Zone 2, moderate to heavy</td>
+<td>termite script facts</td>
+</tr>
+<tr>
+<td>Attic insulation target</td>
+<td>R-49 to R-60 (DOE zone 5)</td>
+<td>OrkinTherm facts</td>
+</tr>
+<tr>
+<td>Wildlife and bat rules (ContRACtor only)</td>
+<td>NJ Fish &amp; Wildlife, spring cut-off</td>
+<td>Home Walk</td>
+</tr>
+<tr>
+<td>Sales tax (ContRACtor only)</td>
+<td>6.625%</td>
+<td>Home Walk / RAC</td>
+</tr>
+</tbody>
+</table>
+<h3>2d. Report exports (whole files, .xlsx; Backlog can be PDF)</h3>
+<p>The tool recognizes each report <strong>by its column headers, not the file name</strong> (<code>TYPES</code> in the code), so any branch's export works as long as the columns are standard.</p>
+<table>
+<thead>
+<tr>
+<th>Report (Orkin report #)</th>
+<th>Columns the tool looks for</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Material Usage (3104)</td>
+<td><code>Account ID</code>, <code>Product Description</code></td>
+<td>products applied, pest evidence</td>
+</tr>
+<tr>
+<td>Service Calls Completed in Detail by Employee</td>
+<td><code>accountid</code>, <code>eventname</code> (no <code>woheaderid</code>)</td>
+<td>callbacks, route roster, HSI visits</td>
+</tr>
+<tr>
+<td>Service Calls To Do (0206, "callbacks excel")</td>
+<td><code>accountid</code>, <code>eventname</code>, <code>scheduledate</code>, <code>woheaderid</code></td>
+<td>booked callbacks</td>
+</tr>
+<tr>
+<td>Customer Concerns (1156)</td>
+<td><code>AccountNumber</code>, <code>contactlognote</code></td>
+<td>complaints, phone, email</td>
+</tr>
+<tr>
+<td>Cross Marketing (1371)</td>
+<td><code>accountnumber</code>, <code>solddate</code></td>
+<td>new customers, pest-only plans</td>
+</tr>
+<tr>
+<td>Pest/Termite Backlog (1489)</td>
+<td><code>accountnum</code>, <code>firstservicedate</code></td>
+<td>starts, PC / No TC, Schedule</td>
+</tr>
+<tr>
+<td>Unreinspected List (1137)</td>
+<td><code>accountnum</code>, <code>warrantyname</code>, <code>renewaldatedue</code></td>
+<td>reinspections, Schedule fill</td>
+</tr>
+<tr>
+<td>Contact list (any CRM export)</td>
+<td>an account # column plus a phone/mobile/cell column</td>
+<td>fills missing phones</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Attach the exports in the chat, not to the project's doc list.</strong> The project keeps only the first 1,000 rows of a spreadsheet; chat attachments stay whole. Also get one <strong>DSAR day-tab screenshot</strong> (Branch 311's is <code>IMG_9556.png</code>) to confirm the DSAR image layout and type codes match: O Office Lead, C Creative Call, RI Reinspection, RF Referral, S Service.</p>
+<hr />
+<h2>3. Make the working copy</h2>
+<ol>
+<li>Read the live Branch 311 artifact (slug <code>f08b1b3e-29af-43b2-b8fd-364414c7cfca</code>) and confirm the project copy matches it. Never start from an older copy.</li>
+<li>Save it as the new branch's file, for example <code>the-prospector-branch-&lt;###&gt;.html</code>.</li>
+<li>Raise <code>APP_VERSION</code> (search <code>const APP_VERSION=</code>) to <code>v1.0</code> for the new branch. Add a top-of-file note: <code>&lt;!-- THE PROSPECTOR v1.0 — Branch ### (date): built from Branch 311 v1.7 --&gt;</code>.</li>
+</ol>
+<hr />
+<h2>4. What to change in the code</h2>
+<p>Search by the <strong>names</strong> below; line numbers move between versions.</p>
+<h3>4a. Branch and people constants (JavaScript)</h3>
+<table>
+<thead>
+<tr>
+<th>Search for</th>
+<th>Change to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>const OWNERS=[</code></td>
+<td>the branch's HSI short names, e.g. <code>['Larry','Tomie','Jerry']</code></td>
+</tr>
+<tr>
+<td><code>const HOME_HSI=</code></td>
+<td>whose copy it is</td>
+</tr>
+<tr>
+<td><code>const HSI={</code></td>
+<td>one entry per HSI: <code>{full:'First Last',num:'(xxx) xxx-xxxx',email:''}</code></td>
+</tr>
+<tr>
+<td><code>const SCRIPT_NAME=</code> / <code>SCRIPT_NUM</code></td>
+<td>name and number every script is signed with. Branch 311 signs every territory with Devon's (v1.4). For a branch that wants each owner's own name, set <code>meName</code>/<code>numFor</code> back to <code>HSI[r.owner].full</code> / <code>.num</code>.</td>
+</tr>
+<tr>
+<td><code>const DEFAULT_NUM=</code></td>
+<td>the branch main line</td>
+</tr>
+<tr>
+<td><code>const BRANCH_ADDR=</code></td>
+<td>the branch street address</td>
+</tr>
+</tbody>
+</table>
+<h3>4b. Territory rules (JavaScript)</h3>
+<p>These lines decide every account's owner:</p>
+<pre><code class="language-js">const DEVON_ZIPS={...};          // ZIP exceptions for the home HSI (rename for the new branch)
+const DEVON_TOWNS=new Set([...]);
+const OWNER_BY_COUNTY={WARREN:'Konae',BERGEN:'Konae',ESSEX:'Hanif',HUDSON:'Devon',MORRIS:'Angela',SUSSEX:'Angela',PASSAIC:'Luis'};
+function owner(cty,city,zip){ ... return OWNER_BY_COUNTY[cty] || 'Office'; }
+</code></pre>
+<ul>
+<li><strong>County-based branch:</strong> fill <code>OWNER_BY_COUNTY</code> (county names in capitals) and the ZIP-exception map. Keep the order of checks: ZIP exception → unknown county → split county → county table → Office.</li>
+<li><strong>Town-based branch:</strong> replace the body of <code>owner()</code> with a town lookup:
+  <code>js
+  const OWNER_BY_TOWN={DANBURY:'Larry',BETHEL:'Larry',/*…*/ STAMFORD:'Jerry'};
+  function owner(cty,city,zip){ const t=nc(city); return OWNER_BY_TOWN[t]||(cty==='UNKNOWN'||cty==='AMBIGUOUS'?'?':'Office'); }</code>
+  (<code>nc()</code> already capitalizes and strips punctuation. Add USPS spellings too, like <code>FAIRLAWN</code> next to <code>FAIR LAWN</code>.)</li>
+<li><code>'Office'</code> and <code>'?'</code> (Unplaced) must stay; the filters and Schedule use them.</li>
+</ul>
+<h3>4c. State lookup tables (JavaScript) — only when the branch is in another state</h3>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>What it holds</th>
+<th>How to rebuild</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>const MUNI = {</code></td>
+<td>every municipality by county (plus USPS place names)</td>
+<td>the state's official list of municipalities by county (state GIS or Census "county subdivisions"), keys in CAPITALS</td>
+</tr>
+<tr>
+<td><code>const ZLL={</code></td>
+<td>ZIP → [latitude, longitude] for the Schedule's miles and routing</td>
+<td>Census ZCTA Gazetteer file (<code>2020_Gaz_zcta_national.txt</code>), keep the state's ZIPs, 3 decimals</td>
+</tr>
+</tbody>
+</table>
+<p>NJ branches (311 and its neighbours) keep both tables as they are. Distances are straight-line ZIP-to-ZIP and drive time is miles × 3 minutes, which is right for north Jersey traffic. Adjust the multiplier in <code>driveMin()</code> for rural branches.</p>
+<h3>4d. Page text and HTML</h3>
+<ol>
+<li><strong>HSI pick lists:</strong> four <code>&lt;select&gt;</code> lists hard-code the names. Replace the <code>&lt;option&gt;</code> names in each: <code>id="apHsi"</code> (appointment form), <code>id="slHsi"</code> (Add to schedule), <code>id="hTerr"</code> (call log filter) and <code>id="sTerr"</code> (Schedule territory; keep its first option "Auto — my territory").</li>
+<li><strong>Territory checkboxes:</strong> <code>&lt;div class="row" id="owners"&gt;</code>. Make one <code>&lt;label class="chk"&gt;</code> per HSI with the territory in <code>&lt;small&gt;</code>, then keep <strong>Office</strong> and <strong>Unplaced</strong>.</li>
+<li><strong>Setup header line:</strong> search <code>Devon Davis · Orkin Branch 311 · Woodland Park, NJ.</code> and put in the new name, branch and city.</li>
+<li><strong>Branch number and city everywhere:</strong> replace the text <code>Branch 311</code> → <code>Branch ###</code>, <code>Woodland Park, NJ</code> → the branch city, and <code>prospector-311-</code> → <code>prospector-###-</code> (file names). Then replace <code>THE PROSPECTOR — Branch 311</code> in <code>&lt;title&gt;</code>. Check every result: about 27 spots name the branch or city.</li>
+<li><strong>Leave alone:</strong> orkin.com, rollins.com and cdc.gov links, the service descriptions (from the Orkin Inspect residential deck), and the script rules. These are the same company-wide.</li>
+</ol>
+<h3>4e. State rules</h3>
+<ul>
+<li><strong>Calling hours:</strong> search <code>NJ CALLING HOURS</code> (the code check), <code>New Jersey: no sales calls</code> (setup note) and <code>8 a.m.–9 p.m.</code> (text script label). Set the state's hours and name.</li>
+<li><strong>State facts in scripts:</strong> search <code>New Jersey is in Termite Infestation Probability Zone</code> and <code>New Jersey attic</code>. Replace them with the state's TIP zone and DOE insulation target, checked against the source (USDA Forest Service TIP map, energy.gov insulation chart).</li>
+</ul>
+<h3>4f. Things that work for any branch without changes</h3>
+<ul>
+<li><strong>Holding routes</strong> (reschedule, cancel, starts) are found by the <strong>route name</strong> (<code>CANCEL</code>, <code>RESCHEDUL</code>, <code>STARTS</code>), not by Branch 311's numbers, so other branches' holding routes work. Check one Backlog export to confirm the route names use those words.</li>
+<li>Report detection, ranking, CDC health points, scripts, Add to schedule, Share this card, call log, Schedule routing and the DSAR image.</li>
+</ul>
+<hr />
+<h2>5. Put the reports in (<code>saved-reports.json</code>)</h2>
+<p>The page loads <code>saved-reports.json</code> from beside itself on every open (<code>loadSavedFile</code> → <code>readBaked</code> → <code>pickLatest</code>) and uses the newest copy of each report: built-in or loaded on that device. <strong>The page itself holds no customer data.</strong></p>
+<h3>Format</h3>
+<pre><code class="language-json">{
+  &quot;synced&quot;: &quot;2026-11-21&quot;,
+  &quot;reports&quot;: [ {&quot;file&quot;: &quot;mu&quot;, &quot;name&quot;: &quot;Material Usage (3104)&quot;}, {&quot;file&quot;: &quot;ri&quot;, &quot;name&quot;: &quot;Unreinspected List (1137)&quot;} ],
+  &quot;files&quot;:   { &quot;mu&quot;: [[header row...], [row...], ...], &quot;ri&quot;: [[...], ...] }
+}
+</code></pre>
+<ul>
+<li>Each file is a <strong>row array</strong>: header row first, then every row, with nothing dropped.</li>
+<li>Numbers stay numbers. Account numbers with leading zeros stay text. Dates go in as <code>MM/DD/YYYY</code> text.</li>
+<li>Do <strong>not</strong> include the DSAR (it loads by hand only). Leave out <code>partial</code> and <code>pending</code> once a report is whole.</li>
+</ul>
+<h3>Converter (run in the session after the exports are attached)</h3>
+<pre><code class="language-python">import openpyxl, json, datetime, sys
+def grid(path):
+    ws = openpyxl.load_workbook(path, data_only=True, read_only=True).worksheets[0]
+    v = lambda x: x.strftime('%m/%d/%Y') if isinstance(x, (datetime.date, datetime.datetime)) else x
+    return [[v(c) for c in r] for r in ws.iter_rows(values_only=True)]
+reports = [(&quot;mu&quot;,&quot;Material Usage (3104)&quot;,&quot;3104__MaterialUsage.xlsx&quot;),
+           (&quot;ri&quot;,&quot;Unreinspected List (1137)&quot;,&quot;1137__UnreinspectedList.xlsx&quot;)]   # add every export
+out = {&quot;synced&quot;: datetime.date.today().isoformat(), &quot;reports&quot;: [], &quot;files&quot;: {}}
+for key, name, path in reports:
+    g = grid(path); out[&quot;files&quot;][key] = g; out[&quot;reports&quot;].append({&quot;file&quot;: key, &quot;name&quot;: name})
+    print(name, len(g) - 1, &quot;rows&quot;)      # compare with the row count in the export
+json.dump(out, open(&quot;saved-reports.json&quot;, &quot;w&quot;), separators=(&quot;,&quot;, &quot;:&quot;))
+</code></pre>
+<p>If openpyxl refuses a workbook, read the sheet XML from the .xlsx zip instead. A Backlog <strong>PDF</strong> isn't converted; load it on the Schedule tab with <strong>Starts — load Backlog report</strong>.</p>
+<p>Later syncs follow <code>claude/report-sync-howto.md</code>: attach the exports → say "sync reports" → only <code>saved-reports.json</code> is republished (patch mode).</p>
+<hr />
+<h2>6. Publish</h2>
+<ol>
+<li><strong>Create the artifact</strong> with <code>publish_files</code>:
+   - <code>index.html</code> → the edited page, <code>saved-reports.json</code> → the data file.
+   - Title: <code>THE PROSPECTOR — Branch ###</code>, icon <code>search</code>.</li>
+<li><strong>Declare the downloads capability:</strong> <code>declare_capabilities</code> with <code>{"downloads": {}}</code>. Without it, Save print page, Save DSAR image, Save as web page, Share this card, CSV and call-log backup do nothing.</li>
+<li><strong>Save the code to the project:</strong> <code>tool/the-prospector-branch-&lt;###&gt;.html</code> (the same bytes as the live <code>index.html</code>). Add a row to <code>claude/00-README.md</code>.</li>
+<li>Every later change: read the live artifact first, raise <code>APP_VERSION</code>, add a version note, republish <code>index.html</code> only, and copy it to the project again.</li>
+</ol>
+<p>Artifacts start private. The owner shares the link with the branch from the artifact's page on claude.ai.</p>
+<hr />
+<h2>7. Test before handing it over</h2>
+<p>Run the page with <code>saved-reports.json</code> served beside it (Playwright with Chrome; phone 390×844 and iPad 1024 wide). Every line must pass:</p>
+<ul>
+<li>[ ] <strong>No page errors and no console errors</strong> on open, on both tabs.</li>
+<li>[ ] <strong>Load check:</strong> every report loads with the row count of its export.</li>
+<li>[ ] <strong>Owners are right:</strong> a sample of accounts from each county or town shows the owner on the territory sheet. Office and Unplaced counts are small and make sense.</li>
+<li>[ ] <strong>Scripts</strong> carry the right name and number, and none show the Branch 311 number or another branch's name.</li>
+<li>[ ] <strong>Add to schedule:</strong> booking works. An overlapping slot shows red and asks before replacing. Moving an account's booking asks. Remove asks.</li>
+<li>[ ] <strong>Schedule:</strong> tomorrow builds for each HSI in the territory list, fills to 6 with reinspections within 8 miles, and has no overlapping cards on a phone.</li>
+<li>[ ] <strong>Exports:</strong> DSAR image, print page, Share this card (.html) and Save as web page come out with <strong>no buttons</strong> and the new branch's name.</li>
+<li>[ ] <strong>Call log:</strong> back up, then restore on a second browser, and the call results come back.</li>
+<li>[ ] <strong>Calling hours:</strong> a Call or Text tap outside the state's hours asks first.</li>
+<li>[ ] On a real iPad or iPhone: saving opens the share sheet.</li>
+</ul>
+<hr />
+<h2>8. Ready-to-paste request for Claude</h2>
+<blockquote>
+<p>Build THE PROSPECTOR for Orkin Branch ### (City, ST) following <code>README-replicate-for-any-branch.md</code> in the THSI PROSPECTOR project. Start from the live Branch 311 Prospector. Home HSI: <strong><em>_. Scripts signed: </em></strong>_, (xxx) xxx-xxxx. Branch line: <strong><em>_. Branch address: </em></strong>_. HSIs and territories (attached sheet): <strong><em>_. Calling hours: </em></strong>_. I've attached the full report exports. Convert them into saved-reports.json, publish a new private artifact with the downloads capability, save the code to the project as tool/the-prospector-branch-###.html, run the section 7 tests and tell me what still needs the Branch Manager's confirmation.</p>
+</blockquote>
+<hr />
+<h2>9. Confirm with the Branch Manager (carry these into every branch)</h2>
+<ul>
+<li>Territory sheet is current, including who takes office leads and unplaced accounts.</li>
+<li>Texting policy (opt-in field in the CRM) and the state's do-not-call scrub for up-sell calls.</li>
+<li>Which "check with branch" services the branch sells to homes (Eclipse, Actizyme, encasements, OvoControl, attic remediation).</li>
+<li>Rate-card prices used in offers (2026 Northeast Division rate card for NED branches).</li>
+<li>Customer data rule: <code>saved-reports.json</code> holds customer names, addresses and phones beside the page. Get sign-off on keeping it there.</li>
+</ul>
+<hr />
+<h2>10. The ContRACtor (if the branch wants the Home Walk &amp; RAC tab too)</h2>
+<p>Same steps, starting from <code>tool/the-contractor-branch-311.html</code> (live v0.34, which also has the 11/20 speed and offline fixes). Also change the following:
+- <strong>RAC and contracts:</strong> the contract numbers, RAC checklist, Teams steps and RAC line numbers came from the Branch 984 guide. Replace them with the branch's own, confirmed by the Branch Manager.
+- <strong>Sales tax</strong> (<code>6.625%</code> NJ) and the RAC estimate defaults (22% interest, 90-day deferral).
+- <strong>Termite pricing rules</strong> (the $2,500 five-year price and the $895 free-year rule) and wildlife/bat rules for the state.
+- Home Walk storage key (<code>Branch 311</code>) so two branches on one device don't share a home in progress.
+- Its call-log backup and Prospector backups use the same format (<code>app: contractor311</code>), so a branch can move its call log between the two.</p>
+<hr />
+<h2>11. Version history of the process (Branch 311)</h2>
+<table>
+<thead>
+<tr>
+<th>Version</th>
+<th>Date</th>
+<th>What it added</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ContRACtor v0.1–v0.33</td>
+<td>11/15–11/19</td>
+<td>call list, territory owners, Schedule with DSAR image, Backlog starts, reinspection fill, call log, report sync via saved-reports.json</td>
+</tr>
+<tr>
+<td>Prospector v1.0</td>
+<td>11/19</td>
+<td>Prospector + Schedule only (Home Walk and History tabs removed; call log folded into the Prospector)</td>
+</tr>
+<tr>
+<td>v1.1</td>
+<td>11/19</td>
+<td>Add to schedule: calendar plus time slots, confirms every replace, move and remove</td>
+</tr>
+<tr>
+<td>v1.2</td>
+<td>11/19</td>
+<td>Schedule as stacked cards on phones</td>
+</tr>
+<tr>
+<td>v1.3</td>
+<td>11/19</td>
+<td>sticky bottom contact bar removed</td>
+</tr>
+<tr>
+<td>v1.4</td>
+<td>11/20</td>
+<td>every script signed with one name and number</td>
+</tr>
+<tr>
+<td>v1.5</td>
+<td>11/20</td>
+<td>Call/Text/Email links removed from cards (number and email stay as text)</td>
+</tr>
+<tr>
+<td>v1.6</td>
+<td>11/20</td>
+<td>card below the Service Pro line folds into a More menu</td>
+</tr>
+<tr>
+<td>v1.7</td>
+<td>11/20</td>
+<td>Share this card (.html)</td>
+</tr>
+</tbody>
+</table>
+</main></body></html>

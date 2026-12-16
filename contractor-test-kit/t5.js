@@ -1,0 +1,11 @@
+const {chromium}=require('playwright');const fs=require('fs');
+const LIB=fs.readFileSync(__dirname+'/lib/package/dist/xlsx.full.min.js','utf8');
+(async()=>{ const b=await chromium.launch(); const p=await b.newPage({viewport:{width:390,height:844}});
+ await p.clock.install({time:new Date('2026-11-18T14:05:00')});
+ await p.route('**/xlsx.full.min.js',r=>r.fulfill({contentType:'application/javascript',body:LIB}));
+ await p.goto('file://'+process.argv[2]); await p.clock.runFor(4000); await p.waitForTimeout(300);
+ let dlg=0; p.on('dialog',async d=>{ dlg++; await d.dismiss(); });
+ await p.evaluate(()=>{ const a=document.querySelector('#list .card .contact a.pri'); a.addEventListener('click',e=>e.preventDefault()); a.click(); }); await p.waitForTimeout(200);
+ await p.evaluate(()=>document.querySelector('#list .card button[data-st=vm]').click()); await p.waitForTimeout(100);
+ const r=await p.evaluate(()=>({calm:document.body.classList.contains('calm'), cardAnim:getComputedStyle(document.querySelector('#list .card')).animationName, saved:(document.querySelector('#list .card .cres .saved')||{}).textContent}));
+ console.log(JSON.stringify({daytimeDialogs:dlg,...r})); await b.close(); })();

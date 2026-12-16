@@ -1,3 +1,8 @@
 node_modules/
 *.key
 .env
+
+# Orkin report exports hold customer data. Never commit them.
+saved-reports.json
+*.xlsx
+*.xls

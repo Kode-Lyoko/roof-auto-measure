@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upgrade spec &amp; schedule — Prospector and ContRACtor</title>
+<style>
+:root{--ink:#14171c;--dim:#5f6672;--line:#e3e5e9;--red:#d71920;--bg:#f6f6f7}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:880px;margin:0 auto;padding:28px 20px 60px;background:#fff;min-height:100vh;box-sizing:border-box}
+h1{font-size:28px;line-height:1.2;margin:0 0 12px;border-bottom:4px solid var(--red);padding-bottom:12px}
+h2{font-size:21px;margin:36px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+h3{font-size:17px;margin:24px 0 8px}
+a{color:#1f5fa8;overflow-wrap:anywhere}
+code{font:13.5px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#f1f2f4;border-radius:5px;padding:1px 5px}
+pre{background:#14171c;color:#e8eaed;border-radius:10px;padding:14px 16px;overflow-x:auto} pre code{background:none;padding:0;color:inherit}
+table{border-collapse:collapse;width:100%;margin:10px 0 16px;font-size:14.5px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top} th{background:#f1f2f4}
+blockquote{margin:12px 0;padding:10px 16px;border-left:4px solid var(--red);background:#fdf2f2}
+hr{border:0;border-top:1px solid var(--line);margin:28px 0} li{margin:3px 0}
+@media (max-width:600px){main{padding:20px 14px 48px} h1{font-size:23px} table{font-size:13.5px}}
+@media print{body{background:#fff} main{padding:0} pre{white-space:pre-wrap}}
+</style></head><body><main>
+<h1>Upgrade spec &amp; schedule — The Prospector and The ContRACtor</h1>
+<p><strong>Written 11/21/2026.</strong> <strong>Updated 11/24:</strong> Phases 0 to 4 are built; ContRACtor v0.44 is live, Prospector v1.17 is saved. <strong>11/22 (late):</strong> Phases 0 to 3 are built. The ContRACtor v0.42 is live. The Prospector v1.15 is saved in the project but not published (the live Prospector is still v1.9). The fresh report sync (1.5) and the 2.5 real-device test day are still open. Written against the then-live versions The Prospector v1.7 and The ContRACtor v0.34. Sources: the 11/21 daily review (<code>claude/daily-review.md</code>), open items in <code>claude/00-README.md</code>, Devon's requests, and the two branch replication guides. The dates are a proposed plan; each phase ships only when its acceptance tests pass.</p>
+<hr />
+<h2>Where things stand</h2>
+<p>The two tools split on 11/19 and have grown apart since:</p>
+<table>
+<thead>
+<tr>
+<th>Built after the split</th>
+<th>The Prospector</th>
+<th>The ContRACtor</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>v0.34 fixes: dayNum floor, cached/offline start with background refresh, SheetJS only when needed, slim saved-reports.json, backup chip, 44 px tap targets</td>
+<td>✗ missing</td>
+<td>✓</td>
+</tr>
+<tr>
+<td>Add to schedule: calendar plus time slots, confirms every replace, move and remove (P v1.1)</td>
+<td>✓</td>
+<td>✗ (has only the older appointment form)</td>
+</tr>
+<tr>
+<td>Schedule as stacked cards on phones (P v1.2)</td>
+<td>✓</td>
+<td>✗</td>
+</tr>
+<tr>
+<td>Sticky contact bar removed; Call/Text/Email links removed from cards (P v1.3, v1.5)</td>
+<td>✓</td>
+<td>✗</td>
+</tr>
+<tr>
+<td>Every script signed with one name and number (P v1.4)</td>
+<td>✓</td>
+<td>✗</td>
+</tr>
+<tr>
+<td>Card folds below the Service Pro line into a "More" menu (P v1.6)</td>
+<td>✓</td>
+<td>✗</td>
+</tr>
+<tr>
+<td>Share this card (.html) (P v1.7)</td>
+<td>✓</td>
+<td>✗</td>
+</tr>
+</tbody>
+</table>
+<p>Open problems from the 11/21 review, which apply to both tools:
+- A cancelled call-log export still clears the backup chip.
+- Report age is never compared with today. Concerns and Service Calls are 22 days old.
+- The "checking for newer built-in reports…" message gets stuck.
+- <code>current()</code> runs 4 times per draw, and the page has about 16k DOM nodes for 60 cards.
+- The filter chips have the wrong accessibility setup.
+- SheetJS 0.18.5 has known security problems, and no library is pinned with SRI.
+- About 6 MB of customer data sits beside the page, unencrypted on the device.
+- Neither tool has been tested on a real iPhone or iPad.</p>
+<hr />
+<h2>Phase 0 — Bring the two tools back together (shared core)</h2>
+<blockquote>
+<p><strong>Status 11/22: done and live in both tools.</strong> The same 17/18-check suite passes on both with no page errors.
+- <strong>Prospector v1.8 is live.</strong> It has the v0.34 fixes and the slim saved-reports.json.
+- <strong>ContRACtor v0.35 shipped</strong> (now v0.36) after being published from a chat on its own page.
+- <strong>Tests are in the project:</strong> <code>tool/tests/both-tools-suite.py</code> and <code>tool/tests/check-shared.py</code>.
+<strong>When:</strong> Mon 11/23 – Tue 11/24 · <strong>Effort:</strong> M · <strong>Risk:</strong> medium (touches both tools)</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Work</th>
+<th>Acceptance test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.1</td>
+<td>Port the v0.34 fixes into The Prospector (dayNum, cached start, lazy SheetJS, slim JSON, backup chip, 44 px) → <strong>Prospector v1.8</strong></td>
+<td>Opens offline from cache; no SheetJS request on open; 4 PM serial date reads as the same day</td>
+</tr>
+<tr>
+<td>0.2</td>
+<td>Port Prospector v1.1, v1.2, v1.3, v1.5, v1.6 and v1.7 into The ContRACtor (Add to schedule, phone Schedule cards, no contact bar or card contact links, More menu, Share card) → <strong>ContRACtor v0.35</strong>. v1.3 had to come along: the bar copied the card links that v1.5 removes.</td>
+<td>The same Playwright suite passes on both tools</td>
+</tr>
+<tr>
+<td>0.3</td>
+<td><strong>Decided 11/21: No.</strong> The ContRACtor keeps signing scripts with the "Your name" box, or the territory owner's name and number when it's blank. Only The Prospector signs every script Devon Davis / (862) 866-4762, so P v1.4 is <strong>not</strong> ported.</td>
+<td>ContRACtor scripts for a Konae account show Konae's name and the branch line</td>
+</tr>
+<tr>
+<td>0.4</td>
+<td>Mark the shared code blocks in both files (<code>/* ==== SHARED CORE: name ==== */</code>); first two: <code>add-to-schedule</code> and <code>built-in-reports</code></td>
+<td><code>check-shared.py</code> reports OK for every block ✔</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Phase 1 — Data you can trust</h2>
+<blockquote><p><strong>Status 11/22:</strong> items 1.1–1.4 are live in both tools (Prospector v1.9, ContRACtor v0.36). Checks: suites 17/17 and 18/18; age chip red at 22 days; "What to export" lists 1156 with a working Close; a declined backup keeps the chip and a saved one clears it. <strong>1.5 is open</strong> until Devon attaches fresh exports of Customer Concerns (1156), Service Calls Completed in Detail by Employee and Service Calls To Do (0206).</p></blockquote>
+<p><strong>When:</strong> Wed 11/25 and Fri 11/27 (Thanksgiving 11/26 off) · <strong>Effort:</strong> S · <strong>Risk:</strong> low</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Work</th>
+<th>Acceptance test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.1</td>
+<td><strong>Honest backup:</strong> <code>save()</code> returns true or false. The call-log backup sets "last exported" only on true.</td>
+<td>A cancelled save keeps the red chip</td>
+</tr>
+<tr>
+<td>1.2</td>
+<td><strong>Report age compared with today:</strong> an age chip on the status line, amber at 10+ days and red at 21+; <code>staleNotes()</code> compares with today</td>
+<td>Concerns dated 10/30 shows red on 11/27</td>
+</tr>
+<tr>
+<td>1.3</td>
+<td><strong>"What to export" list:</strong> one tap shows each stale report's name and number (1156, 1371, 3104, 1489, 1137, 0206)</td>
+<td>The list matches the stale chips</td>
+</tr>
+<tr>
+<td>1.4</td>
+<td>Fix the stuck "checking…" message</td>
+<td>It always ends in a final status</td>
+</tr>
+<tr>
+<td>1.5</td>
+<td><strong>Fresh report sync</strong> to both tools: Customer Concerns, Service Calls Completed, Callbacks To Do (Devon attaches the exports in chat)</td>
+<td>Row counts match the exports</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Phase 2 — Fast on phones</h2>
+<blockquote><p><strong>Status 11/22:</strong> 2.1 to 2.4 are done (ContRACtor v0.37, Prospector v1.10). The cached open is still about 4.3 s at 4× CPU against the 2.5 s target; caching the built accounts or a Web Worker is the next step. 2.5 (real-device test day) is Devon's.</p></blockquote>
+<p><strong>When:</strong> Mon 11/30 – Fri 12/4 · <strong>Effort:</strong> M · <strong>Risk:</strong> medium</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Work</th>
+<th>Acceptance test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2.1</td>
+<td>Work out the filtered list (<code>current()</code>) once per draw instead of 4 times</td>
+<td>The ranking of the first 150 IDs is the same before and after</td>
+</tr>
+<tr>
+<td>2.2</td>
+<td>Draw the first 15 cards, then the rest in the background</td>
+<td>First card on screen under 1 s at 4× CPU</td>
+</tr>
+<tr>
+<td>2.3</td>
+<td>Build a card's More menu (scripts, offers, objections) only when it is opened</td>
+<td>DOM under 6k nodes for 60 cards</td>
+</tr>
+<tr>
+<td>2.4</td>
+<td>Fix the filter-chip accessibility labels and remove the page-wide observer</td>
+<td>A screen reader says "Remove Mice filter, button"</td>
+</tr>
+<tr>
+<td>2.5</td>
+<td><strong>Real-device test day</strong> on Devon's iPad and iPhone: open, Schedule, DSAR image, Share card, backup</td>
+<td>Every step passes; findings logged</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Target:</strong> cached open under 2.5 s at 4× CPU (now 4.7 s).</p>
+<hr />
+<h2>Phase 3 — Security &amp; libraries</h2>
+<blockquote><p><strong>Status 11/22:</strong> built in ContRACtor v0.42 (live) and Prospector v1.15 (saved, not live); tested in a browser, not on a real device. <strong>3.1</strong> SheetJS 0.18.5 is removed and .xlsx, .csv and the Backlog PDF are read by code inside the page (an old .xls must be saved as .xlsx). Not done: shipping SheetJS 0.20.3 and pdf.js beside the page with SRI, because this session had no network; pdf.js is still a last-resort download. <strong>3.2</strong> storage is requested at every open and Reports &amp; setup shows the answer. <strong>3.3</strong> optional passcode (AES-GCM, asked on every open, no recovery if forgotten); needs Branch Manager or IT sign-off before the HSIs use it. <strong>3.4</strong> Home Walk globals wrapped (ContRACtor only).</p></blockquote>
+<p><strong>When:</strong> Mon 12/7 – Fri 12/11 · <strong>Effort:</strong> M · <strong>Risk:</strong> low (needs IT/BM sign-off for 3.3)</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Work</th>
+<th>Acceptance test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3.1</td>
+<td>Ship SheetJS 0.20.3 and pdf.js 4.x as files beside the page (no outside CDN), with SRI</td>
+<td>No outside script requests; a spreadsheet and the Backlog PDF still load</td>
+</tr>
+<tr>
+<td>3.2</td>
+<td>Ask the browser to keep the tool's storage (<code>storage.persist()</code>) and show whether it agreed</td>
+<td>Status shown in Reports &amp; setup</td>
+</tr>
+<tr>
+<td>3.3</td>
+<td><strong>Customer data at rest:</strong> optional passcode that encrypts the cached reports and call log on the device (AES-GCM)</td>
+<td>Wrong passcode shows nothing; right one opens normally</td>
+</tr>
+<tr>
+<td>3.4</td>
+<td>Remove the duplicate Home Walk globals (<code>save</code>, <code>$</code>, <code>esc</code>) in The ContRACtor</td>
+<td>No shadowed globals; Home Walk still saves</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Phase 4 — Branch-ready build</h2>
+<blockquote><p><strong>Status 11/24: done.</strong> ContRACtor v0.44 is live; Prospector v1.17 is saved, not live. <strong>4.1</strong> every branch setting is in one <code>BRANCH</code> block in <code>&lt;head&gt;</code>; v0.44 and v1.17 draw the same list, owners, page text and Schedule as v0.43 and v1.16. <strong>4.2</strong> <code>tool/build/build.py</code>: rebuilding 311 from its own settings is byte-equal apart from the version, and exports are read by the page's own reader (built reports give the same tool output as the synced ones). <strong>4.3</strong> <code>tool/tests/run-all.py</code> runs 6 suites, about 80 checks. <strong>4.4</strong> Branch 984 Prospector (town-based) built from <code>tool/build/branch-984.json</code>: all 49 pilot accounts land on the owner from the 984 town list, with no Branch 311 or New Jersey text left on the page; the pilot used made-up accounts because there are no 984 exports yet. CT ZIP positions, the home HSI and the CT bat dates are marked CONFIRM. <strong>4.5</strong> both guides now describe the BRANCH block. Rate-card prices and agreement numbers stay in the code (Northeast Division, Orkin-wide).</p></blockquote>
+<p><strong>When:</strong> Mon 12/14 – Fri 12/18 · <strong>Effort:</strong> M · <strong>Risk:</strong> low</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Work</th>
+<th>Acceptance test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4.1</td>
+<td>Move every branch setting into one <code>BRANCH = {…}</code> block at the top of each tool: branch, city, phones, address, HSIs, territory rules, calling hours, state facts, file prefix; for The ContRACtor also tax, rate card, contracts and RAC steps</td>
+<td>Changing only <code>BRANCH</code> turns 311 into 984</td>
+</tr>
+<tr>
+<td>4.2</td>
+<td>A build script that takes the <code>BRANCH</code> settings and the export files and produces <code>index.html</code> plus <code>saved-reports.json</code></td>
+<td>A rebuilt 311 copy is byte-equal to live, apart from the version</td>
+</tr>
+<tr>
+<td>4.3</td>
+<td>The §7 / §8 test checklists from the guides turned into a saved Playwright test file</td>
+<td>One command runs every check</td>
+</tr>
+<tr>
+<td>4.4</td>
+<td><strong>Pilot:</strong> rebuild PROTool Branch 984 (Monroe, CT, town-based territories) as a Prospector</td>
+<td>Owners match the 984 sheet; all tests pass</td>
+</tr>
+<tr>
+<td>4.5</td>
+<td>Update both replication guides to the <code>BRANCH</code> block</td>
+<td>The guides are shorter by section 4</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Phase 5 — New features from Devon's list</h2>
+<p><strong>When:</strong> January 2027, in this order · <strong>Effort:</strong> L · <strong>Risk:</strong> medium</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Feature</th>
+<th>Notes / dependency</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5.1</td>
+<td><strong>HSI schedule-conflict alerts across inspectors</strong></td>
+<td>Needs a shared store all HSIs can see: an artifact database or the branch's own system. Today appointments live on one device.</td>
+</tr>
+<tr>
+<td>5.2</td>
+<td><strong>Four-campaign mass email (Outlook)</strong>, each campaign's replies landing in its own inbox</td>
+<td>Campaign lists from the call list; separate reply-to addresses set up by IT; the do-not-contact list and the state DNC scrub applied first</td>
+</tr>
+<tr>
+<td>5.3</td>
+<td><strong>Map / trend view</strong> of accounts by pest, report and territory</td>
+<td>ZIP positions already in <code>ZLL</code>; heat by ZIP and month</td>
+</tr>
+<tr>
+<td>5.4</td>
+<td><strong>Photo inspection report:</strong> upload inspection photos, tag the area, highlight entry points, customer PDF</td>
+<td>From Devon's planned feature notes; for The ContRACtor's Home Walk</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Ongoing (every week)</h2>
+<ul>
+<li><strong>Daily review</strong> of both tools (<code>claude/daily-review.md</code>), covering both from Phase 0 on.</li>
+<li><strong>Report sync</strong> whenever fresh exports are attached ("sync reports"), published to both tools.</li>
+<li><strong>Branch Manager confirmations still open:</strong> rate-card prices, "check with branch" services, contract numbers and RAC steps, $2,500 / $895 termite rules, texting policy and state DNC scrub, bat-season date, the meaning of "bd" in Concerns notes, phone numbers and emails for Konae, Hanif, Angela and Luis.</li>
+</ul>
+<hr />
+<h2>Calendar at a glance</h2>
+<table>
+<thead>
+<tr>
+<th>Week of</th>
+<th>Phase</th>
+<th>Ships</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>11/23</td>
+<td>0 — Bring the tools together ✅</td>
+<td>Prospector v1.8, ContRACtor v0.35 (live)</td>
+</tr>
+<tr>
+<td>11/25 (short week)</td>
+<td>1 — Data you can trust ✅ (1.5 open)</td>
+<td>v1.9 / v0.36 live; fresh report sync when the exports arrive</td>
+</tr>
+<tr>
+<td>11/30</td>
+<td>2 — Fast on phones ✅ (2.5 open)</td>
+<td>v1.10 / v0.37 + real-device test day</td>
+</tr>
+<tr>
+<td>12/7</td>
+<td>3 — Security &amp; libraries ✅ (SRI and local libraries open)</td>
+<td>v1.11 / v0.38</td>
+</tr>
+<tr>
+<td>12/14</td>
+<td>4 — Branch-ready build ✅ (11/24)</td>
+<td><code>BRANCH</code> block, build script, Branch 984 pilot</td>
+</tr>
+<tr>
+<td>January 2027</td>
+<td>5 — New features</td>
+<td>conflict alerts → mass email → map → photo reports</td>
+</tr>
+</tbody>
+</table>
+</main></body></html>

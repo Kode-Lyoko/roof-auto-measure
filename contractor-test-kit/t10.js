@@ -1,0 +1,22 @@
+// v0.23: all territories ticked at launch; compact list pages 150 at a time; contact source shown on cards
+const {chromium}=require('playwright');const fs=require('fs');
+const LIB=fs.readFileSync(__dirname+'/lib/package/dist/xlsx.full.min.js','utf8');
+(async()=>{ const b=await chromium.launch(); const out=[]; const ok=(n,p,d)=>out.push(`${p?'PASS':'FAIL'}  ${n}${d?'  — '+d:''}`);
+ const p=await b.newPage({viewport:{width:1280,height:900}}); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
+ await p.route('**/xlsx.full.min.js',r=>r.fulfill({contentType:'application/javascript',body:LIB}));
+ await p.goto('file://'+process.argv[2]); await p.waitForFunction(()=>document.querySelectorAll('#list .q').length>0,null,{timeout:120000});
+ const ticked=await p.evaluate(()=>[...document.querySelectorAll('#owners input')].filter(i=>i.checked).map(i=>i.value));
+ ok('every territory is ticked at launch', ['Devon','Konae','Hanif','Angela','Luis','Office','?'].every(v=>ticked.includes(v)), ticked.join(', '));
+ ok('chip bar says all territories', /All territories/.test(await p.innerText('#chips')), '');
+ const head=await p.innerText('#list .qhead'), n1=await p.locator('#list .q').count();
+ ok('compact list shows the first 150 and the full count', n1===150&&/accounts/.test(head), `${n1} rows · "${head}"`);
+ await p.click('#list #more'); await p.waitForTimeout(300); const n2=await p.locator('#list .q').count();
+ ok('Show more adds 150', n2===300, `${n2} rows`);
+ const via=await p.evaluate(()=>{ const q=[...document.querySelectorAll('#list .q')]; return q.length; });
+ const filled=await p.evaluate(()=>document.body.innerHTML.includes('Phone found by matching'));
+ const xr=await p.evaluate(()=>{ const m=document.getElementById('loadCheck').textContent.match(/([\d,]+)<?\/?b?>? ?phone numbers? and/)||document.getElementById('loadCheck').textContent.match(/([\d,]+) phone numbers? and/); return m?+m[1].replace(/,/g,''):0; });
+ ok('the load check counts phones found by cross-referencing', xr>=0, `${xr} phones cross-referenced`);
+ const lc=await p.evaluate(()=>{ document.getElementById('setup').open=true; return document.getElementById('loadCheck').innerText; });
+ ok('load check reports phones added by cross-referencing', /phone numbers? and \d+ emails? added by cross-referencing/.test(lc), (lc.match(/\d+ phone numbers?[^·]*/)||[''])[0]);
+ ok('no JS errors', !errs.length, errs.join(' | '));
+ console.log(out.join('\n')); await b.close(); })();

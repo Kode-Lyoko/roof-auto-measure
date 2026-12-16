@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wrong Ticker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0E1116;--card:#161B22;--line:#262D36;--text:#E6E8EB;--muted:#9AA3AE;--soft:#C4CAD2;--down:#F28C28;--up:#4C9AFF;--bad:#FF8A80}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 Inter,system-ui,sans-serif}
+.wrap{max-width:1280px;margin:0 auto;padding:24px clamp(14px,4vw,40px) 56px;display:flex;flex-direction:column;gap:20px}
+header{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+.brand{display:flex;gap:12px;align-items:center}
+.brand b{font-size:18px}.sub{font-size:13px;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;align-items:start}
+h2{margin:0 0 4px;font-size:18px}h3{margin:18px 0 8px;font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--soft)}
+input,select,textarea{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+input[type=range]{padding:0;min-height:44px;accent-color:var(--soft)}
+textarea{min-height:90px;font-family:'JetBrains Mono',monospace;font-size:12px}
+input[aria-invalid=true]{border-color:var(--bad)}
+.hint{font-size:12px;color:var(--muted);min-height:18px}.hint.err{color:var(--bad)}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:#1F262F;color:var(--text);cursor:pointer}
+button:hover{background:#28313C}button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
+button.icon{padding:0;width:44px;display:inline-flex;align-items:center;justify-content:center}
+:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px}
+.seg button{border:0;background:transparent;color:var(--soft)}
+.seg button[aria-pressed=true]{background:var(--text);color:var(--bg)}
+.item{display:grid;grid-template-columns:minmax(0,1fr) 110px 44px;gap:8px;align-items:end;padding:10px 0;border-bottom:1px solid var(--line)}
+.item .w{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:10px;align-items:center}
+.sc{display:grid;grid-template-columns:minmax(0,1fr) 90px 90px 44px;gap:8px;align-items:end;padding:8px 0}
+.mono{font-family:'JetBrains Mono',monospace}
+.call{display:flex;align-items:center;gap:16px;margin:12px 0}
+.call .word{font-size:clamp(32px,6vw,44px);font-weight:700;line-height:1}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--line)}
+.chip{font-size:13px;padding:6px 10px;border-radius:999px;background:var(--line)}
+.warn{font-size:13px;color:var(--bad);margin:8px 0 0}
+.part{display:grid;grid-template-columns:minmax(0,1fr) 140px 48px;gap:10px;align-items:center;font-size:13px;padding:6px 0}
+.pbar{position:relative;height:8px;background:var(--line);border-radius:4px}
+.pbar i{position:absolute;top:0;bottom:0;border-radius:4px}.pbar:after{content:'';position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--muted)}
+.chart{width:100%;height:auto;aspect-ratio:640/200;display:block}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:12px 0}
+.stat{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px}
+.stat .v{font-size:22px;font-weight:700}
+.tbl{position:relative;overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+td{position:relative}
+table{border-collapse:collapse;width:100%;min-width:720px;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;color:var(--muted);font-weight:600}
+td input{min-height:40px;width:96px}
+.status{font-size:12px;color:var(--muted)}
+.note{font-size:12px;color:var(--muted);margin:0}
+@media (max-width:880px){#outCard{order:-1}}
+@media (max-width:540px){
+.item{grid-template-columns:minmax(0,1fr) 44px}.item>label:first-child{grid-column:1/-1}
+.sc{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px}.sc>label:first-child{grid-column:1/-1}
+.sc{border-bottom:1px solid var(--line);padding:10px 0}.part{grid-template-columns:minmax(0,1fr) 90px 44px}}
+.sr{position:absolute;left:0;top:0;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand">
+    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="8" fill="none" stroke="#E6E8EB" stroke-width="2"/><path d="M8 11l8 10 8-10" fill="none" stroke="#F28C28" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><b>Wrong Ticker</b><div class="sub">Pre-market prediction tool · <span id="status" class="status" role="status">Loading…</span></div></div>
+  </div>
+  <div class="row">
+    <label style="flex-direction:row;align-items:center;gap:8px">Session <input id="date" type="date" style="width:auto"></label>
+    <div class="seg" role="group" aria-label="Signal mode">
+      <button type="button" id="mConsensus" aria-pressed="true">Consensus</button>
+      <button type="button" id="mWrong" aria-pressed="false">Wrong Ticker</button>
+    </div>
+  </div>
+</header>
+
+<div class="grid">
+  <section class="card" aria-labelledby="inTitle">
+    <div class="row" style="justify-content:space-between"><h2 id="inTitle">Inputs</h2>
+      <div class="row"><button type="button" id="example">Load Nov 25 example</button><button type="button" id="clear">Clear</button></div></div>
+    <p class="note">Type numbers the way news shows them: −0.3%, 4.91, 1,234. Blank fields are left out of the model.</p>
+    <h3>Overnight market</h3>
+    <div class="fields" id="fields"></div>
+    <h3>News drivers</h3>
+    <div id="drivers"></div>
+    <div class="row" style="margin-top:10px"><button type="button" id="addDriver">Add driver</button><span class="hint" id="driverHint"></span></div>
+    <h3>Event scenarios</h3>
+    <p class="note">For a big release (CPI, PCE, jobs): the chance of each outcome and the S&amp;P move you expect.</p>
+    <div id="scenarios"></div>
+    <div class="row" style="margin-top:10px"><button type="button" id="addScenario">Add scenario</button><span class="hint" id="scenHint"></span></div>
+  </section>
+
+  <section class="card" id="outCard" aria-labelledby="outTitle">
+    <h2 id="outTitle">Prediction</h2>
+    <div id="result" aria-live="polite">
+      <div class="sub" id="callLabel">Consensus call</div>
+      <div class="call"><svg id="arrow" width="60" height="60" viewBox="0 0 64 64" role="img" aria-label=""></svg><div><div class="word" id="callWord">—</div><div class="sub">S&amp;P 500 · <span id="callDate"></span></div></div></div>
+      <div class="row mono" style="justify-content:space-between;font-size:14px;margin-bottom:6px"><span style="color:var(--down)" id="pDown">Down —</span><span style="color:var(--up)" id="pUp">Up —</span></div>
+      <div class="bar" aria-hidden="true"><div id="barDown" style="background:var(--down);width:50%"></div><div style="flex:1;background:var(--up)"></div></div>
+      <div class="row" style="margin-top:12px"><span class="chip" id="edge">Edge: —</span><span class="chip mono" id="score">Score 0</span><span class="chip mono" id="ev">Expected move —</span></div>
+      <p class="warn" id="missing" hidden></p>
+    </div>
+    <h3>What's driving it</h3>
+    <div id="parts"></div>
+    <h3>Scenario paths</h3>
+    <svg class="chart" id="chart" viewBox="0 0 640 200" role="img" aria-label="Projected intraday S&amp;P path for each scenario"></svg>
+    <div class="row" style="margin-top:14px"><button type="button" class="primary" id="logBtn">Log this call</button><span class="hint" id="logHint"></span></div>
+  </section>
+</div>
+
+<section class="card" aria-labelledby="logTitle">
+  <h2 id="logTitle">Track record</h2>
+  <p class="note">After the close, type the S&amp;P's % change for each day. Moves under 0.05% count as flat and aren't scored.</p>
+  <div class="stats" id="stats"></div>
+  <div class="tbl"><table><thead><tr><th scope="col">Date</th><th scope="col">Consensus</th><th scope="col">Wrong Ticker</th><th scope="col">P(up)</th><th scope="col">S&amp;P close %</th><th scope="col">Result</th><th scope="col"><span class="sr">Delete</span></th></tr></thead><tbody id="logBody"></tbody></table></div>
+  <div class="row" style="margin-top:10px"><button type="button" id="moreBtn" hidden>Show more</button></div>
+  <h3>Backup</h3>
+  <div class="row"><button type="button" id="exportBtn">Export log</button><button type="button" id="copyBtn">Copy JSON</button><button type="button" id="importBtn">Import pasted JSON</button><label class="sr" for="importFile">Import file</label><input id="importFile" type="file" accept=".json,application/json" style="width:auto;max-width:100%;min-width:0"></div>
+  <label style="margin-top:10px">Log JSON<textarea id="io" spellcheck="false" placeholder="Exported JSON appears here. Paste JSON here to import."></textarea></label>
+  <p class="hint" id="ioHint" role="status"></p>
+</section>
+<p class="note">Analysis, not financial advice. A one-day call is close to a coin flip; the model caps confidence near 67%.</p>
+</div>
+
+<script>
+/* Wrong Ticker prediction engine — pure functions, no DOM.
+ * Every input is treated as untrusted: numbers are parsed and clamped,
+ * strings are trimmed and length-capped, enums are whitelisted. */
+(function (root) {
+  'use strict';
+
+  var LIMITS = {
+    esFut: [-20, 20], nqFut: [-25, 25], asia: [-25, 25],
+    vix: [0, 150], tenY: [-2, 25],
+    weight: [0, 5], prob: [0, 100], move: [-20, 20], closeChg: [-50, 50]
+  };
+  var MAX_DRIVERS = 30, MAX_SCENARIOS = 6, MAX_LOG = 5000, MAX_NAME = 80;
+  var K = 0.1;            // score -> probability slope (keeps single-day calls humble)
+  var FLAT_BAND = 0.05;   // |close change| below this % counts as flat
+  var NO_CALL_BAND = 0.02; // |pUp - 0.5| below this = no call
+  var MIN_SAMPLE = 30;     // scored days needed before an edge is called real
+
+  function clamp(x, lo, hi) { return x < lo ? lo : x > hi ? hi : x; }
+
+  // Parse a user value into a finite, clamped number, or null when absent/invalid.
+  function num(v, range) {
+    if (v === null || v === undefined) return null;
+    if (typeof v === 'string') {
+      var s = v.trim().replace(/[−–]/g, '-').replace(/[,%\s]/g, '');
+      if (s === '' || !/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) return null;
+      v = Number(s);
+    }
+    if (typeof v !== 'number' || !isFinite(v)) return null;
+    return range ? clamp(v, range[0], range[1]) : v;
+  }
+
+  function str(v, max) {
+    if (typeof v !== 'string') v = v === null || v === undefined ? '' : String(v);
+    // strip control characters, collapse whitespace
+    v = v.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+    return v.length > max ? v.slice(0, max) : v;
+  }
+
+  function isObj(o) { return o !== null && typeof o === 'object' && !Array.isArray(o); }
+  function own(o, k) { return isObj(o) && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined; }
+
+  function sanitizeDrivers(list) {
+    if (!Array.isArray(list)) return [];
+    var out = [];
+    for (var i = 0; i < list.length && out.length < MAX_DRIVERS; i++) {
+      var d = list[i];
+      if (!isObj(d)) continue;
+      var side = own(d, 'side');
+      if (side !== 'bull' && side !== 'bear') continue;
+      var w = num(own(d, 'weight'), LIMITS.weight);
+      out.push({ name: str(own(d, 'name'), MAX_NAME) || 'Unnamed factor', side: side, weight: w === null ? 0 : w });
+    }
+    return out;
+  }
+
+  function sanitizeScenarios(list) {
+    if (!Array.isArray(list)) return [];
+    var out = [];
+    for (var i = 0; i < list.length && out.length < MAX_SCENARIOS; i++) {
+      var s = list[i];
+      if (!isObj(s)) continue;
+      var p = num(own(s, 'prob'), LIMITS.prob);
+      var m = num(own(s, 'move'), LIMITS.move);
+      out.push({ name: str(own(s, 'name'), MAX_NAME) || 'Scenario ' + (out.length + 1), prob: p === null ? 0 : p, move: m === null ? 0 : m });
+    }
+    return out;
+  }
+
+  function sanitizeInputs(raw) {
+    raw = isObj(raw) ? raw : {};
+    return {
+      esFut: num(own(raw, 'esFut'), LIMITS.esFut),
+      nqFut: num(own(raw, 'nqFut'), LIMITS.nqFut),
+      asia: num(own(raw, 'asia'), LIMITS.asia),
+      vix: num(own(raw, 'vix'), LIMITS.vix),
+      tenY: num(own(raw, 'tenY'), LIMITS.tenY),
+      tenYTrigger: num(own(raw, 'tenYTrigger'), LIMITS.tenY),
+      drivers: sanitizeDrivers(own(raw, 'drivers')),
+      scenarios: sanitizeScenarios(own(raw, 'scenarios'))
+    };
+  }
+
+  // Core model: each component contributes a bounded score; the sum maps to P(up).
+  function predict(raw) {
+    var x = sanitizeInputs(raw);
+    var parts = [], missing = [];
+
+    function add(key, label, value, note) { parts.push({ key: key, label: label, value: Math.round(value * 100) / 100, note: note }); }
+
+    if (x.esFut === null) missing.push('S&P futures');
+    else {
+      var fut = x.esFut;
+      if (x.nqFut !== null) fut = x.esFut * 0.7 + x.nqFut * 0.3;
+      add('futures', 'Futures', clamp(fut / 0.5, -1, 1) * 2, 'Blended S&P/Nasdaq futures, full weight at ±0.5%');
+    }
+    if (x.asia === null) missing.push('Asia close');
+    else add('asia', 'Asia overnight', clamp(x.asia / 2, -1, 1), 'Full weight at ±2%');
+
+    if (x.vix === null) missing.push('VIX');
+    else {
+      var v = x.vix >= 30 ? -0.8 : x.vix >= 25 ? -0.5 : x.vix >= 20 ? -0.2 : x.vix < 15 ? 0.3 : 0;
+      add('vix', 'Volatility (VIX)', v, 'Fear above 25 tilts down; calm below 15 tilts up');
+    }
+    if (x.tenY !== null && x.tenYTrigger !== null) {
+      add('rates', '10-year vs trigger', x.tenY > x.tenYTrigger ? -0.5 : 0.2, 'Yield above your trigger tilts down');
+    }
+
+    var bull = 0, bear = 0;
+    x.drivers.forEach(function (d) { if (d.side === 'bull') bull += d.weight; else bear += d.weight; });
+    if (bull + bear > 0) add('drivers', 'News drivers', ((bull - bear) / (bull + bear)) * 2, 'Bull vs bear weights');
+
+    var totalP = 0, ev = 0;
+    x.scenarios.forEach(function (s) { totalP += s.prob; });
+    if (totalP > 0) {
+      x.scenarios.forEach(function (s) { ev += (s.prob / totalP) * s.move; });
+      add('scenarios', 'Event scenarios', clamp(ev / 0.5, -1, 1) * 1.5, 'Probability-weighted expected move');
+    }
+
+    var score = 0;
+    parts.forEach(function (p) { score += p.value; });
+    var pUp = 1 / (1 + Math.exp(-K * score));
+    var call = Math.abs(pUp - 0.5) < NO_CALL_BAND ? 'none' : pUp > 0.5 ? 'up' : 'down';
+    var edge = Math.abs(pUp - 0.5);
+
+    return {
+      inputs: x,
+      parts: parts,
+      missing: missing,
+      score: Math.round(score * 100) / 100,
+      pUp: Math.round(pUp * 1000) / 1000,
+      call: call,
+      wrongCall: call === 'none' ? 'none' : call === 'up' ? 'down' : 'up',
+      edge: edge < 0.05 ? 'Coin flip' : edge < 0.1 ? 'Low' : 'Moderate',
+      expectedMove: totalP > 0 ? Math.round(ev * 100) / 100 : null,
+      scenarioProbTotal: totalP,
+      enoughData: parts.length >= 2
+    };
+  }
+
+  // Intraday illustration for one scenario: gap open, drift to the scenario's close.
+  function path(move, points) {
+    var m = num(move, LIMITS.move); if (m === null) m = 0;
+    var n = Math.max(2, Math.min(200, Math.floor(num(points) || 40)));
+    var open = m * 0.35, out = [];
+    for (var i = 0; i < n; i++) {
+      var t = i / (n - 1);
+      var base = open + (m - open) * (1 - Math.pow(1 - t, 2));
+      var dip = -Math.abs(m) * 0.25 * Math.sin(Math.PI * t) * (m >= 0 ? 0.4 : 1);
+      out.push(Math.round((base + dip) * 1000) / 1000);
+    }
+    return out;
+  }
+
+  // ---------- Prediction log ----------
+  var DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+  var CALLS = { up: 1, down: 1, none: 1 };
+
+  function validDate(s) {
+    if (typeof s !== 'string' || !DATE_RE.test(s)) return false;
+    var y = +s.slice(0, 4), m = +s.slice(5, 7), d = +s.slice(8, 10);
+    var dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  }
+
+  function outcomeFrom(closeChg) {
+    if (closeChg === null) return null;
+    return Math.abs(closeChg) < FLAT_BAND ? 'flat' : closeChg > 0 ? 'up' : 'down';
+  }
+
+  function sanitizeEntry(e) {
+    if (!isObj(e)) return null;
+    var date = own(e, 'date');
+    if (!validDate(date)) return null;
+    var call = own(e, 'call');
+    if (!CALLS[call]) return null;
+    var wrongCall = call === 'none' ? 'none' : call === 'up' ? 'down' : 'up';
+    var pUp = num(own(e, 'pUp'), [0, 1]);
+    var chg = num(own(e, 'closeChg'), LIMITS.closeChg);
+    var id = str(own(e, 'id'), 40);
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) id = date + '-' + call;
+    return { id: id, date: date, call: call, wrongCall: wrongCall, pUp: pUp === null ? 0.5 : pUp, closeChg: chg, outcome: outcomeFrom(chg), note: str(own(e, 'note'), 140) };
+  }
+
+  function sanitizeLog(raw) {
+    var list = raw;
+    if (isObj(raw) && Array.isArray(own(raw, 'entries'))) list = own(raw, 'entries');
+    if (!Array.isArray(list)) return [];
+    var seen = Object.create(null), out = [];
+    for (var i = 0; i < list.length && out.length < MAX_LOG; i++) {
+      var e = sanitizeEntry(list[i]);
+      if (!e || seen[e.id]) continue;
+      seen[e.id] = true;
+      out.push(e);
+    }
+    out.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+    return out;
+  }
+
+  function makeEntry(date, result, note) {
+    var call = result && CALLS[result.call] ? result.call : 'none';
+    return sanitizeEntry({ id: date + '-' + Math.random().toString(36).slice(2, 8), date: date, call: call, pUp: result ? result.pUp : 0.5, closeChg: null, note: note });
+  }
+
+  function wilson(hits, n) {
+    if (!n) return null;
+    var z = 1.96, p = hits / n, d = 1 + z * z / n;
+    var c = (p + z * z / (2 * n)) / d, h = (z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / d;
+    return [Math.max(0, c - h), Math.min(1, c + h)];
+  }
+
+  function stats(log) {
+    var entries = sanitizeLog(log);
+    var s = { total: entries.length, resolved: 0, scored: 0, flat: 0, noCall: 0, consensusHits: 0, wrongHits: 0 };
+    entries.forEach(function (e) {
+      if (!e.outcome) return;
+      s.resolved++;
+      if (e.call === 'none') { s.noCall++; return; }
+      if (e.outcome === 'flat') { s.flat++; return; }
+      s.scored++;
+      if (e.call === e.outcome) s.consensusHits++; else s.wrongHits++;
+    });
+    s.consensusRate = s.scored ? s.consensusHits / s.scored : null;
+    s.wrongRate = s.scored ? s.wrongHits / s.scored : null;
+    s.consensusCI = wilson(s.consensusHits, s.scored);
+    s.wrongCI = wilson(s.wrongHits, s.scored);
+    // Daily calls are noisy and get checked every day; demand a real sample before claiming an edge.
+    s.minSample = MIN_SAMPLE;
+    s.significant = s.scored >= MIN_SAMPLE && !!(s.consensusCI && (s.consensusCI[0] > 0.5 || s.consensusCI[1] < 0.5));
+    return s;
+  }
+
+  var api = {
+    LIMITS: LIMITS, MAX_DRIVERS: MAX_DRIVERS, MAX_SCENARIOS: MAX_SCENARIOS, MAX_LOG: MAX_LOG,
+    MIN_SAMPLE: MIN_SAMPLE, validDate: validDate,
+    num: num, str: str, sanitizeInputs: sanitizeInputs, predict: predict, path: path,
+    outcomeFrom: outcomeFrom, sanitizeEntry: sanitizeEntry, sanitizeLog: sanitizeLog,
+    makeEntry: makeEntry, stats: stats, wilson: wilson
+  };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.WTEngine = api;
+})(typeof self !== 'undefined' ? self : this);
+
+</script>
+<script>
+(function () {
+  'use strict';
+  var E = window.WTEngine;
+  var $ = function (id) { return document.getElementById(id); };
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var FIELDS = [
+    ['esFut', 'S&P futures %', '-0.2'], ['nqFut', 'Nasdaq-100 futures %', '-0.3'], ['asia', 'Asia close % (Nikkei)', '-3.1'],
+    ['vix', 'VIX', '26.4'], ['tenY', '10-year yield %', '4.91'], ['tenYTrigger', 'Your 10-year trigger %', '4.90']
+  ];
+  var EXAMPLE = {
+    esFut: '-0.2', nqFut: '-0.3', asia: '-3.1', vix: '26.36', tenY: '4.91', tenYTrigger: '4.90',
+    drivers: [
+      { name: 'USTR tariff findings', side: 'bear', weight: 4 }, { name: 'December hike ~90% priced', side: 'bear', weight: 3.5 },
+      { name: 'Asia chip sell-off', side: 'bear', weight: 3 }, { name: 'S&P down 8 of 9 sessions', side: 'bear', weight: 2 },
+      { name: 'Dell record quarter', side: 'bull', weight: 3 }, { name: 'Consumer confidence 103.3', side: 'bull', weight: 2 },
+      { name: 'Thanksgiving-week seasonality', side: 'bull', weight: 2 }
+    ],
+    scenarios: [{ name: 'Hot PCE', prob: 30, move: -0.9 }, { name: 'In line', prob: 50, move: 0 }, { name: 'Cool PCE', prob: 20, move: 0.6 }]
+  };
+
+  function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function blankInputs() { var o = { drivers: [], scenarios: [] }; FIELDS.forEach(function (f) { o[f[0]] = ''; }); return o; }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  // Anything loaded from storage or an import is untrusted: rebuild it field by field.
+  function cleanState(raw) {
+    var s = { v: 1, date: today(), mode: 'consensus', inputs: blankInputs(), log: [] };
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return s;
+    if (E.validDate(raw.date)) s.date = raw.date;
+    if (raw.mode === 'wrong') s.mode = 'wrong';
+    var inp = raw.inputs && typeof raw.inputs === 'object' ? raw.inputs : {};
+    FIELDS.forEach(function (f) { if (Object.prototype.hasOwnProperty.call(inp, f[0])) s.inputs[f[0]] = E.str(inp[f[0]], 32); });
+    var clean = E.sanitizeInputs({ drivers: inp.drivers, scenarios: inp.scenarios });
+    s.inputs.drivers = clean.drivers; s.inputs.scenarios = clean.scenarios;
+    var seen = {};
+    s.log = E.sanitizeLog(raw.log).filter(function (e) { if (seen[e.date]) return false; seen[e.date] = true; return true; });
+    return s;
+  }
+
+  var state = cleanState(null);
+  var touched = false;
+
+  // ---------- Storage: per-person db when the viewer has it, else this browser, else memory ----------
+  var store = { kind: 'memory', db: null, ref: null };
+  var saveTimer = null, saving = false, saveAgain = false;
+  function setStatus(t) { $('status').textContent = t; }
+  function lsGet() { try { var v = window.localStorage.getItem('wrong-ticker-v1'); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+  function lsSet(v) { try { window.localStorage.setItem('wrong-ticker-v1', v); return true; } catch (e) { return false; } }
+
+  function scheduleSave() {
+    touched = true;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flush, 600);
+  }
+  function flush() {
+    if (saving) { saveAgain = true; return; }
+    var json = JSON.stringify(state);
+    var okLocal = lsSet(json);
+    if (store.ref) {
+      saving = true; setStatus('Saving…');
+      store.ref.set(JSON.parse(json)).then(function () { setStatus('Saved to your account'); }, function () {
+        setStatus(okLocal ? 'Saved in this browser only' : 'Not saved — export your log');
+      }).then(function () { saving = false; if (saveAgain) { saveAgain = false; flush(); } });
+    } else setStatus(okLocal ? 'Saved in this browser' : 'Not saved — export your log');
+  }
+
+  function connectDb() {
+    var timer = setTimeout(function () { if (store.kind === 'memory') setStatus(lsGet() ? 'Saved in this browser' : 'Not saved yet'); }, 10000);
+    if (!window.claude || typeof window.claude.use !== 'function') { clearTimeout(timer); setStatus(lsGet() ? 'Saved in this browser' : 'Changes kept in this browser'); return; }
+    Promise.all([window.claude.use('db'), window.claude.use('user')]).then(function (r) {
+      var db = r[0], user = r[1];
+      if (!db || !user) throw new Error('unavailable');
+      return user.id().then(function (id) {
+        if (typeof id !== 'string' || !id) throw new Error('no id');
+        store.ref = db.collection('data/users/' + id).doc('state');
+        store.kind = 'db';
+        return store.ref.get();
+      });
+    }).then(function (snap) {
+      clearTimeout(timer);
+      var data = snap && (typeof snap.data === 'function' ? snap.data() : snap);
+      if (data && !touched) { state = cleanState(data); renderAll(); setStatus('Saved to your account'); }
+      else if (touched || !data) flush();
+    }).catch(function () {
+      clearTimeout(timer); store.ref = null; store.kind = 'local';
+      setStatus(lsGet() ? 'Saved in this browser' : 'Changes kept in this browser');
+    });
+  }
+
+  // ---------- Inputs ----------
+  function buildFields() {
+    var box = $('fields'); box.textContent = '';
+    FIELDS.forEach(function (f) {
+      var lab = document.createElement('label'); lab.textContent = f[1];
+      var inp = document.createElement('input');
+      inp.type = 'text'; inp.inputMode = 'decimal'; inp.id = 'f-' + f[0]; inp.placeholder = f[2]; inp.maxLength = 32;
+      inp.autocomplete = 'off'; inp.value = state.inputs[f[0]] || '';
+      var hint = document.createElement('span'); hint.className = 'hint'; hint.id = 'h-' + f[0];
+      inp.setAttribute('aria-describedby', hint.id);
+      inp.addEventListener('input', function () { state.inputs[f[0]] = inp.value; validateField(f[0]); update(); scheduleSave(); });
+      lab.appendChild(inp); lab.appendChild(hint); box.appendChild(lab);
+      validateField(f[0]);
+    });
+  }
+  function validateField(key) {
+    var inp = $('f-' + key), hint = $('h-' + key), raw = state.inputs[key] || '';
+    var v = E.num(raw), lim = E.LIMITS[key === 'tenYTrigger' ? 'tenY' : key];
+    var bad = raw.trim() !== '' && v === null;
+    inp.setAttribute('aria-invalid', bad ? 'true' : 'false');
+    hint.className = bad ? 'hint err' : 'hint';
+    if (bad) hint.textContent = 'Not a number — ignored';
+    else if (v !== null && (v < lim[0] || v > lim[1])) hint.textContent = 'Capped to ' + (v < lim[0] ? lim[0] : lim[1]);
+    else hint.textContent = '';
+  }
+
+  function iconBtn(label, onClick) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'icon'; b.setAttribute('aria-label', label);
+    var s = document.createElementNS(SVGNS, 'svg'); s.setAttribute('width', '18'); s.setAttribute('height', '18'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
+    var p = document.createElementNS(SVGNS, 'path'); p.setAttribute('d', 'M6 6l12 12M18 6L6 18'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2'); p.setAttribute('stroke-linecap', 'round');
+    s.appendChild(p); b.appendChild(s); b.addEventListener('click', onClick); return b;
+  }
+  function textInput(label, value, max, onInput) {
+    var lab = document.createElement('label'); lab.textContent = label;
+    var i = document.createElement('input'); i.type = 'text'; i.value = value; i.maxLength = max; i.autocomplete = 'off';
+    i.addEventListener('input', function () { onInput(i); });
+    lab.appendChild(i); return lab;
+  }
+
+  function buildDrivers() {
+    var box = $('drivers'); box.textContent = '';
+    state.inputs.drivers.forEach(function (d, idx) {
+      var row = document.createElement('div'); row.className = 'item';
+      row.appendChild(textInput('Driver ' + (idx + 1), d.name, 80, function (i) { d.name = i.value; scheduleSave(); update(); }));
+      var sl = document.createElement('label'); sl.textContent = 'Pushes';
+      var sel = document.createElement('select');
+      [['bear', 'Down'], ['bull', 'Up']].forEach(function (o) { var op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; sel.appendChild(op); });
+      sel.value = d.side;
+      sel.addEventListener('change', function () { d.side = sel.value === 'bull' ? 'bull' : 'bear'; update(); scheduleSave(); });
+      sl.appendChild(sel); row.appendChild(sl);
+      row.appendChild(iconBtn('Remove driver ' + (idx + 1), function () { state.inputs.drivers.splice(idx, 1); buildDrivers(); update(); scheduleSave(); }));
+      var w = document.createElement('div'); w.className = 'w';
+      var rl = document.createElement('label'); rl.className = 'sr'; rl.textContent = 'Weight for driver ' + (idx + 1); rl.htmlFor = 'w-' + idx;
+      var r = document.createElement('input'); r.type = 'range'; r.min = '0'; r.max = '5'; r.step = '0.5'; r.value = String(d.weight); r.id = 'w-' + idx;
+      var out = document.createElement('span'); out.className = 'mono'; out.textContent = String(d.weight);
+      r.addEventListener('input', function () { var v = E.num(r.value, E.LIMITS.weight); d.weight = v === null ? 0 : v; out.textContent = String(d.weight); update(); scheduleSave(); });
+      w.appendChild(rl); w.appendChild(r); w.appendChild(out); row.appendChild(w);
+      box.appendChild(row);
+    });
+    var full = state.inputs.drivers.length >= E.MAX_DRIVERS;
+    $('addDriver').disabled = full;
+    $('driverHint').textContent = full ? 'Limit of ' + E.MAX_DRIVERS + ' drivers' : state.inputs.drivers.length ? '' : 'No drivers yet';
+  }
+
+  function buildScenarios() {
+    var box = $('scenarios'); box.textContent = '';
+    state.inputs.scenarios.forEach(function (s, idx) {
+      var row = document.createElement('div'); row.className = 'sc';
+      row.appendChild(textInput('Scenario ' + (idx + 1), s.name, 80, function (i) { s.name = i.value; update(); scheduleSave(); }));
+      row.appendChild(textInput('Chance %', String(s.prob), 8, function (i) {
+        var v = E.num(i.value, E.LIMITS.prob); i.setAttribute('aria-invalid', i.value.trim() !== '' && v === null ? 'true' : 'false');
+        s.prob = v === null ? 0 : v; update(); scheduleSave();
+      }));
+      row.appendChild(textInput('S&P move %', String(s.move), 8, function (i) {
+        var v = E.num(i.value, E.LIMITS.move); i.setAttribute('aria-invalid', i.value.trim() !== '' && v === null ? 'true' : 'false');
+        s.move = v === null ? 0 : v; update(); scheduleSave();
+      }));
+      row.appendChild(iconBtn('Remove scenario ' + (idx + 1), function () { state.inputs.scenarios.splice(idx, 1); buildScenarios(); update(); scheduleSave(); }));
+      box.appendChild(row);
+    });
+    $('addScenario').disabled = state.inputs.scenarios.length >= E.MAX_SCENARIOS;
+  }
+
+  // ---------- Output ----------
+  var last = null;
+  function pct(x) { return Math.round(x * 100) + '%'; }
+  function signed(x) { return (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(2) + '%'; }
+
+  function drawArrow(dir) {
+    var s = $('arrow'); s.textContent = '';
+    var c = document.createElementNS(SVGNS, 'circle'); c.setAttribute('cx', '32'); c.setAttribute('cy', '32'); c.setAttribute('r', '30');
+    c.setAttribute('fill', dir === 'down' ? '#2A1C10' : dir === 'up' ? '#112236' : '#1F262F'); s.appendChild(c);
+    var p = document.createElementNS(SVGNS, 'path');
+    p.setAttribute('d', dir === 'down' ? 'M32 16v30M20 34l12 12 12-12' : dir === 'up' ? 'M32 48V18M20 30l12-12 12 12' : 'M18 32h28');
+    p.setAttribute('stroke', dir === 'down' ? '#F28C28' : dir === 'up' ? '#4C9AFF' : '#C4CAD2');
+    p.setAttribute('stroke-width', '5'); p.setAttribute('fill', 'none'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+    s.appendChild(p); s.setAttribute('aria-label', dir === 'none' ? 'No call' : dir === 'up' ? 'Up' : 'Down');
+  }
+
+  function drawChart(scens) {
+    var svg = $('chart'); svg.textContent = '';
+    var W = 640, H = 200, L = 48, R = 630, T = 14, B = 176;
+    var maxAbs = 1; scens.forEach(function (s) { maxAbs = Math.max(maxAbs, Math.abs(s.move)); });
+    maxAbs = Math.ceil(maxAbs * 1.15 * 2) / 2;
+    function y(v) { return T + (B - T) * (1 - (v + maxAbs) / (2 * maxAbs)); }
+    function el(tag, attrs, text) { var e = document.createElementNS(SVGNS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (text !== undefined) e.textContent = text; svg.appendChild(e); return e; }
+    [maxAbs, 0, -maxAbs].forEach(function (v) {
+      el('line', { x1: L, x2: R, y1: y(v), y2: y(v), stroke: v === 0 ? '#4A5360' : '#262D36', 'stroke-dasharray': v === 0 ? '' : '3 4' });
+      el('text', { x: 0, y: y(v) + 4, fill: '#9AA3AE', 'font-size': 11, 'font-family': 'JetBrains Mono, monospace' }, (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '%');
+    });
+    [['9:30', L], ['12:45', (L + R) / 2 - 14], ['4:00', R - 28]].forEach(function (t) { el('text', { x: t[1], y: H - 4, fill: '#9AA3AE', 'font-size': 11 }, t[0]); });
+    if (!scens.length) { el('text', { x: (L + R) / 2 - 90, y: (T + B) / 2, fill: '#9AA3AE', 'font-size': 13 }, 'Add scenarios to see paths'); return; }
+    scens.forEach(function (s) {
+      var pts = E.path(s.move, 40).map(function (v, i) { return (L + (R - L) * i / 39).toFixed(1) + ',' + y(v).toFixed(1); });
+      var color = s.move > 0 ? '#4C9AFF' : s.move < 0 ? '#F28C28' : '#C4CAD2';
+      el('polyline', { points: pts.join(' '), fill: 'none', stroke: color, 'stroke-width': 2.5, 'stroke-linejoin': 'round', opacity: 0.35 + 0.65 * Math.min(1, s.prob / 50) });
+      var lbl = el('text', { x: R - 4, y: Math.max(T + 10, Math.min(B - 4, y(s.move) - 6)), fill: color, 'font-size': 11, 'text-anchor': 'end' }, s.name.slice(0, 24) + ' ' + Math.round(s.prob) + '%');
+      lbl.setAttribute('aria-hidden', 'true');
+    });
+  }
+
+  function update() {
+    var r = E.predict(state.inputs); last = r;
+    var wrong = state.mode === 'wrong';
+    var call = wrong ? r.wrongCall : r.call;
+    var pUp = wrong ? 1 - r.pUp : r.pUp;
+    $('callLabel').textContent = wrong ? 'Wrong Ticker signal (inverted)' : 'Consensus call';
+    $('callWord').textContent = !r.enoughData ? 'Need more data' : call === 'none' ? 'No call' : call === 'up' ? 'Lean up' : 'Lean down';
+    $('callWord').style.color = !r.enoughData || call === 'none' ? '#C4CAD2' : call === 'up' ? '#4C9AFF' : '#F28C28';
+    drawArrow(r.enoughData ? call : 'none');
+    $('callDate').textContent = state.date;
+    $('pDown').textContent = 'Down ' + pct(1 - pUp);
+    $('pUp').textContent = 'Up ' + pct(pUp);
+    $('barDown').style.width = ((1 - pUp) * 100).toFixed(1) + '%';
+    $('edge').textContent = 'Edge: ' + r.edge;
+    $('score').textContent = 'Score ' + (r.score > 0 ? '+' : '') + r.score;
+    $('ev').textContent = r.expectedMove === null ? 'Expected move —' : 'Expected move ' + signed(r.expectedMove);
+    var msgs = [];
+    if (r.missing.length) msgs.push('Missing: ' + r.missing.join(', ') + '.');
+    if (!r.enoughData) msgs.push('Fill in at least two inputs for a call.');
+    if (r.scenarioProbTotal > 0 && Math.abs(r.scenarioProbTotal - 100) > 0.5) msgs.push('Scenario chances add to ' + Math.round(r.scenarioProbTotal) + '%; scaled to 100%.');
+    $('missing').hidden = !msgs.length; $('missing').textContent = msgs.join(' ');
+
+    var box = $('parts'); box.textContent = '';
+    if (!r.parts.length) { var n = document.createElement('p'); n.className = 'note'; n.textContent = 'Nothing entered yet.'; box.appendChild(n); }
+    r.parts.forEach(function (p) {
+      var row = document.createElement('div'); row.className = 'part'; row.title = p.note;
+      var name = document.createElement('span'); name.textContent = p.label;
+      var bar = document.createElement('div'); bar.className = 'pbar'; bar.setAttribute('aria-hidden', 'true');
+      var fill = document.createElement('i'); var w = Math.min(50, Math.abs(p.value) / 2 * 50);
+      fill.style.width = w + '%'; fill.style.left = p.value >= 0 ? '50%' : (50 - w) + '%'; fill.style.background = p.value >= 0 ? '#4C9AFF' : '#F28C28';
+      bar.appendChild(fill);
+      var val = document.createElement('span'); val.className = 'mono'; val.textContent = (p.value > 0 ? '+' : '') + p.value;
+      row.appendChild(name); row.appendChild(bar); row.appendChild(val); box.appendChild(row);
+    });
+    drawChart(r.inputs.scenarios);
+    var exists = state.log.some(function (e) { return e.date === state.date; });
+    $('logBtn').textContent = exists ? 'Update ' + state.date + ' call' : 'Log this call';
+    $('logBtn').disabled = !r.enoughData || !E.validDate(state.date);
+    $('logHint').textContent = !E.validDate(state.date) ? 'Pick a valid session date' : '';
+  }
+
+  var PAGE = 30, shown = PAGE;
+  function renderLog() {
+    var body = $('logBody'); body.textContent = '';
+    if (!state.log.length) {
+      var tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 7; td.className = 'note'; td.textContent = 'No calls logged yet.'; tr.appendChild(td); body.appendChild(tr);
+    }
+    var more = $('moreBtn'), rest = state.log.length - shown;
+    more.hidden = rest <= 0;
+    more.textContent = 'Show ' + Math.min(PAGE, Math.max(0, rest)) + ' more (' + Math.max(0, rest) + ' older)';
+    state.log.slice(0, shown).forEach(function (e) {
+      var tr = document.createElement('tr');
+      function cell(t, color) { var td = document.createElement('td'); td.textContent = t; if (color) td.style.color = color; tr.appendChild(td); return td; }
+      function word(c) { return c === 'up' ? 'Up' : c === 'down' ? 'Down' : 'No call'; }
+      function col(c) { return c === 'up' ? '#4C9AFF' : c === 'down' ? '#F28C28' : '#C4CAD2'; }
+      cell(e.date).className = 'mono';
+      cell(word(e.call), col(e.call)); cell(word(e.wrongCall), col(e.wrongCall));
+      cell(pct(e.pUp)).className = 'mono';
+      var td = document.createElement('td'); var lab = document.createElement('label'); lab.className = 'sr'; lab.textContent = 'S&P close % on ' + e.date; lab.htmlFor = 'c-' + e.id;
+      var inp = document.createElement('input'); inp.type = 'text'; inp.inputMode = 'decimal'; inp.id = 'c-' + e.id; inp.maxLength = 12; inp.placeholder = '−0.50';
+      inp.value = e.closeChg === null ? '' : String(e.closeChg);
+      inp.addEventListener('change', function () {
+        var v = E.num(inp.value, E.LIMITS.closeChg), bad = inp.value.trim() !== '' && v === null;
+        inp.setAttribute('aria-invalid', bad ? 'true' : 'false');
+        if (bad) return;
+        e.closeChg = v; e.outcome = E.outcomeFrom(v); renderLog(); scheduleSave();
+      });
+      td.appendChild(lab); td.appendChild(inp); tr.appendChild(td);
+      var res = !e.outcome ? 'Pending' : e.call === 'none' ? 'Not scored' : e.outcome === 'flat' ? 'Flat' : e.call === e.outcome ? 'Consensus right' : 'Wrong Ticker right';
+      cell(res, res === 'Consensus right' ? '#4C9AFF' : res === 'Wrong Ticker right' ? '#F28C28' : '#9AA3AE');
+      var del = document.createElement('td');
+      del.appendChild(iconBtn('Delete ' + e.date, function () { state.log = state.log.filter(function (x) { return x.id !== e.id; }); renderLog(); update(); scheduleSave(); }));
+      tr.appendChild(del); body.appendChild(tr);
+    });
+    var s = E.stats(state.log);
+    var box = $('stats'); box.textContent = '';
+    function stat(label, value, sub) {
+      var d = document.createElement('div'); d.className = 'stat';
+      var l = document.createElement('div'); l.className = 'sub'; l.textContent = label;
+      var v = document.createElement('div'); v.className = 'v mono'; v.textContent = value;
+      var n = document.createElement('div'); n.className = 'sub'; n.textContent = sub;
+      d.appendChild(l); d.appendChild(v); d.appendChild(n); box.appendChild(d);
+    }
+    function ci(c) { return c ? 'Range ' + pct(c[0]) + '–' + pct(c[1]) : 'No scored days yet'; }
+    stat('Consensus hit rate', s.consensusRate === null ? '—' : pct(s.consensusRate), ci(s.consensusCI));
+    stat('Wrong Ticker hit rate', s.wrongRate === null ? '—' : pct(s.wrongRate), ci(s.wrongCI));
+    stat('Scored days', String(s.scored), s.total + ' logged · ' + s.flat + ' flat · ' + s.noCall + ' no call');
+    stat('Real edge?', s.significant ? (s.consensusRate > 0.5 ? 'Consensus' : 'Wrong Ticker') : 'Not yet',
+      s.scored < s.minSample ? 'Needs ' + s.minSample + '+ scored days (' + s.scored + ' so far)' : s.significant ? 'Outside coin-flip range' : 'Still inside coin-flip range');
+  }
+
+  function renderAll() {
+    $('date').value = state.date;
+    $('mConsensus').setAttribute('aria-pressed', String(state.mode !== 'wrong'));
+    $('mWrong').setAttribute('aria-pressed', String(state.mode === 'wrong'));
+    buildFields(); buildDrivers(); buildScenarios(); update(); renderLog();
+  }
+
+  // ---------- Events ----------
+  $('date').addEventListener('change', function () { var v = $('date').value; if (E.validDate(v)) { state.date = v; scheduleSave(); } update(); });
+  $('mConsensus').addEventListener('click', function () { state.mode = 'consensus'; renderAll(); scheduleSave(); });
+  $('mWrong').addEventListener('click', function () { state.mode = 'wrong'; renderAll(); scheduleSave(); });
+  $('example').addEventListener('click', function () { var log = state.log; state = cleanState({ date: state.date, mode: state.mode, inputs: clone(EXAMPLE), log: log }); renderAll(); scheduleSave(); });
+  $('clear').addEventListener('click', function () { state.inputs = blankInputs(); renderAll(); scheduleSave(); });
+  $('addDriver').addEventListener('click', function () {
+    if (state.inputs.drivers.length >= E.MAX_DRIVERS) return;
+    state.inputs.drivers.push({ name: '', side: 'bear', weight: 2 }); buildDrivers(); update(); scheduleSave();
+    var inputs = $('drivers').querySelectorAll('input[type=text]'); if (inputs.length) inputs[inputs.length - 1].focus();
+  });
+  $('addScenario').addEventListener('click', function () {
+    if (state.inputs.scenarios.length >= E.MAX_SCENARIOS) return;
+    state.inputs.scenarios.push({ name: '', prob: 0, move: 0 }); buildScenarios(); update(); scheduleSave();
+  });
+  $('logBtn').addEventListener('click', function () {
+    if (!last || !last.enoughData || !E.validDate(state.date)) return;
+    var prev = null;
+    state.log = state.log.filter(function (e) { if (e.date === state.date) { prev = prev || e; return false; } return true; });
+    var entry = E.makeEntry(state.date, last, '');
+    if (!entry) return;
+    if (prev) { entry.closeChg = prev.closeChg; entry.outcome = prev.outcome; }
+    state.log = E.sanitizeLog([entry].concat(state.log));
+    renderLog(); update(); scheduleSave();
+    $('logHint').textContent = (prev ? 'Updated ' : 'Logged ') + state.date + '.';
+  });
+  $('exportBtn').addEventListener('click', function () {
+    $('io').value = JSON.stringify({ app: 'wrong-ticker', v: 1, exported: new Date().toISOString(), entries: state.log }, null, 2);
+    $('io').select();
+    $('ioHint').textContent = state.log.length + ' entries below. Copy and keep them somewhere safe.';
+  });
+  function importText(text) {
+    if (typeof text !== 'string' || text.length > 5000000) { $('ioHint').textContent = 'That file is too large (5 MB max).'; return; }
+    var parsed;
+    try { parsed = JSON.parse(text); } catch (e) { $('ioHint').textContent = 'That isn’t valid JSON. Nothing was changed.'; return; }
+    var incoming = E.sanitizeLog(parsed);
+    var raw = Array.isArray(parsed) ? parsed.length : parsed && Array.isArray(parsed.entries) ? parsed.entries.length : 0;
+    if (!incoming.length) { $('ioHint').textContent = 'No valid entries found. Nothing was changed.'; return; }
+    var byDate = {}; incoming.forEach(function (e) { byDate[e.date] = true; });
+    var merged = incoming.concat(state.log.filter(function (e) { return !byDate[e.date]; }));
+    var seen = {}; merged = merged.filter(function (e) { if (seen[e.date]) return false; seen[e.date] = true; return true; });
+    state.log = E.sanitizeLog(merged);
+    renderLog(); update(); scheduleSave();
+    var skipped = Math.max(0, raw - incoming.length);
+    $('ioHint').textContent = 'Imported ' + incoming.length + ' entries' + (skipped ? ', skipped ' + skipped + ' invalid or duplicate' : '') + '. Same-date entries were replaced.';
+  }
+  $('copyBtn').addEventListener('click', function () {
+    if (!$('io').value) $('exportBtn').click();
+    var t = $('io').value;
+    function fallback() { $('io').select(); $('ioHint').textContent = 'Copy blocked here. The JSON is selected below: press Ctrl+C or ⌘C.'; }
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) return fallback();
+      navigator.clipboard.writeText(t).then(function () { $('ioHint').textContent = 'Copied ' + state.log.length + ' entries to the clipboard.'; }, fallback);
+    } catch (e) { fallback(); }
+  });
+  $('moreBtn').addEventListener('click', function () { shown += PAGE; renderLog(); });
+  $('importBtn').addEventListener('click', function () { importText($('io').value); });
+  $('importFile').addEventListener('change', function () {
+    var f = $('importFile').files && $('importFile').files[0]; if (!f) return;
+    if (f.size > 5000000) { $('ioHint').textContent = 'That file is too large (5 MB max).'; $('importFile').value = ''; return; }
+    var rd = new FileReader();
+    rd.onload = function () { importText(String(rd.result)); $('importFile').value = ''; };
+    rd.onerror = function () { $('ioHint').textContent = 'Couldn’t read that file.'; };
+    rd.readAsText(f);
+  });
+
+  // ---------- Start ----------
+  var local = lsGet();
+  if (local) state = cleanState(local);
+  renderAll();
+  connectDb();
+})();
+</script>
+</body>
+</html>

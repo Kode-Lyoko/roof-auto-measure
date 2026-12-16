@@ -1,0 +1,1544 @@
+<!DOCTYPE html>
+<!--
+  PROTool — Prospect Call List for Orkin Branch 984 (Monroe, CT) — Miles Davis
+  Adapted 11/15/2026 by Devon Davis (Home Service Inspector, Branch 311) from his HSI Prospect Call List.
+  Ranks prospects across the Material Usage, Service Calls Completed, Customer Concerns and
+  Cross Marketing reports, and assigns each to its Branch 984 territory owner (Larry, Tomie, Jerry).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PROTool — Branch 984</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --ink:#12161c; --paper:#f7f6f3; --line:#d8d4cc; --dim:#5f6672;
+    --hot:#b03a1a; --warm:#9a6b12; --watch:#5b6672; --esc:#7a1414; --multi:#2f5d8a; --ok:#2e6b3a;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  body{margin:0; background:var(--paper); color:var(--ink);
+    font:16px/1.45 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif;
+    padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  header{padding:18px 16px 12px; border-bottom:2px solid var(--ink)}
+  h1{margin:0; font-size:19px; letter-spacing:-.01em}
+  .sub{color:var(--dim); font-size:13px; margin-top:2px}
+  .pad{padding:14px 16px}
+  input[type=file]{width:100%; padding:14px; background:#fff;
+    border:2px dashed var(--line); border-radius:10px; font-size:15px}
+  .loaded{font-size:12.5px; color:var(--dim); margin:8px 0 0; padding:0; list-style:none}
+  .loaded li{padding:2px 0}
+  .loaded b{color:var(--ink); font-weight:600}
+  .loaded .bad{color:var(--esc)}
+  .me{display:flex; gap:8px; margin-top:10px}
+  .ctrule{font-size:12.5px; color:var(--warm); background:#f6ecd7; border-radius:8px; padding:7px 10px; margin:10px 0 0}
+  .me input{flex:1; min-width:0; padding:10px; font-size:14px; border:1px solid var(--line); border-radius:8px; background:#fff}
+  #pro,#town{width:100%; padding:11px 10px; font-size:15px; border:1.5px solid var(--line); border-radius:8px; background:#fff}
+  fieldset{border:1px solid var(--line); border-radius:10px; margin:14px 0 0; padding:10px 12px; background:#fff}
+  legend{font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); padding:0 4px}
+  .row{display:flex; flex-wrap:wrap; gap:6px}
+  .chk{flex:1 1 auto; min-width:92px}
+  .chk input{position:absolute; opacity:0; pointer-events:none}
+  .chk span{display:block; text-align:center; padding:10px 8px; border:1.5px solid var(--line);
+    border-radius:8px; font-size:14px; background:#fff; cursor:pointer}
+  .chk small{display:block; font-size:10.5px; opacity:.75; margin-top:1px}
+  .tag.own{background:#fff; border:1.5px solid var(--hot); color:var(--hot)}
+  .chk input:checked + span{background:var(--ink); color:#fff; border-color:var(--ink)}
+  .chk input:focus-visible + span{outline:3px solid #4a7fd4; outline-offset:2px}
+  .stats{display:flex; gap:8px; flex-wrap:wrap; margin-top:14px}
+  .stat{flex:1 1 70px; background:#fff; border:1px solid var(--line); border-radius:9px; padding:9px 10px}
+  .stat b{display:block; font-size:21px; line-height:1.1}
+  .stat i{font-style:normal; font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:.05em}
+  .card{background:#fff; border:1px solid var(--line); border-left:5px solid var(--line);
+    border-radius:10px; padding:12px 13px; margin:0 0 10px}
+  .card.hot{border-left-color:var(--hot)} .card.warm{border-left-color:var(--warm)}
+  .card.watch{border-left-color:var(--watch)} .card.escalating{border-left-color:var(--esc)}
+  .card.done{opacity:.6}
+  .tags{display:flex; gap:5px; flex-wrap:wrap; margin-bottom:6px}
+  .tag{font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase;
+    padding:3px 7px; border-radius:5px; background:#eceae5; color:var(--dim)}
+  .tag.hot{background:var(--hot); color:#fff} .tag.warm{background:var(--warm); color:#fff}
+  .tag.watch{background:var(--watch); color:#fff}
+  .tag.esc{background:var(--esc); color:#fff} .tag.multi{background:var(--multi); color:#fff}
+  .tag.src{background:#fff; border:1px solid var(--line); color:var(--ink)}
+  .tag.rank{background:var(--ink); color:#fff}
+  .name{font-size:15px; font-weight:600; margin:0 0 1px}
+  .occ{display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; padding:2px 6px; border-radius:4px; margin-left:6px; vertical-align:2px; background:#efe7f7; color:#5a3d82}
+  .occ.ll{background:#e7eef7; color:var(--multi)}
+  .prod{background:#f6f8f4; border:1px solid #dfe6d8; border-radius:8px; padding:2px 10px; margin:6px 0 6px; font-size:13px}
+  .prod>summary{color:var(--ok); font-weight:600}
+  .prod .pmt{margin:2px 0 0; font-size:12px; color:var(--dim)}
+  .prod.none{color:var(--dim); background:#fff; border-style:dashed}
+  .prod ul{margin:4px 0 0 16px; padding:0} .prod li{margin:2px 0}
+  .prod .pn{font-weight:650} .prod em{display:block; font-style:normal; font-size:11.5px; color:var(--dim)}
+  .pm{display:inline-block; font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:4px}
+  .pm.ok{background:#e3efe5; color:var(--ok)} .pm.id{background:#eceae5; color:var(--dim)} .pm.warn{background:#f6ecd7; color:var(--warm)}
+  .pmx{margin:3px 0 0; font-size:12px; color:var(--warm)}
+  .objx{margin:4px 0 2px; background:#faf8f4; border-radius:6px; padding:0 8px}
+  .objx summary{color:var(--hot); font-weight:600; font-size:12.5px}
+  .objx .oq{margin:6px 0 1px; font-weight:650; color:var(--ink)} .objx .oa{margin:0 0 4px; color:var(--dim)}
+  .objx .after{margin:6px 0 6px; color:var(--ok)}
+  .occnote{font-size:12.5px; color:#5a3d82; margin:0 0 4px}
+  .ptype{font-size:12.5px; margin:0 0 5px} .ptype b{font-weight:650} .ptype i{font-style:normal; color:var(--dim)}
+  .ptset{display:block; margin-top:4px}
+  .ptq{display:block; font-size:11.5px; margin-bottom:2px}
+  .ptb{width:auto; margin:3px 5px 0 0; padding:8px 12px; font-size:13px; font-weight:600; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--dim); cursor:pointer}
+  .ptb.on{background:var(--ok); border-color:var(--ok); color:#fff}
+  .alt{font-size:12px; color:var(--dim); margin:0 0 4px}
+  .alt.flag{color:var(--esc); font-weight:600}
+  .mine{font-size:13px; color:var(--ok); background:#eef5ef; border-radius:6px; padding:6px 8px; margin:0 0 6px}
+  .addr{font-size:17px; font-weight:650; margin:0}
+  .addr.none{font-size:14px; font-weight:500; color:var(--dim)}
+  .where{font-size:13px; color:var(--dim); margin:1px 0 6px}
+  .acct{font-size:12px; color:var(--dim); margin:0 0 4px; letter-spacing:.04em}
+  .acct span{font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px;
+    color:var(--ink); background:#eceae5; padding:2px 6px; border-radius:4px;
+    user-select:all; -webkit-user-select:all}
+  .tech b{color:var(--ink); font-weight:600}
+  .tech,.sched{font-size:12.5px; color:var(--dim); margin:0 0 6px}
+  .warn{font-size:13px; color:var(--esc); background:#fbf0ee; border-radius:6px; padding:6px 8px; margin:0 0 6px}
+  .contact{display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 8px}
+  .contact a{flex:1 1 auto; text-align:center; text-decoration:none; font-size:14px; font-weight:600;
+    padding:9px 8px; border-radius:8px; border:1.5px solid var(--ink); color:var(--ink); background:#fff}
+  .contact a.pri{background:var(--ink); color:#fff}
+  .num{font-size:12.5px; color:var(--dim); margin:-4px 0 8px; user-select:all; -webkit-user-select:all}
+  .angle{font-size:14px; margin:0 0 6px}
+  .angle b{font-weight:650}
+  details{margin-top:2px}
+  details summary{font-size:13px; color:var(--dim); cursor:pointer; padding:4px 0}
+  details ul{margin:4px 0 0 18px; padding:0; font-size:13px; color:var(--dim)}
+  .offers summary{color:var(--multi); font-weight:600}
+  .offer{border-top:1px dashed var(--line); padding:7px 0 5px; font-size:13px}
+  .offer p{margin:0 0 3px}
+  .offer .on{font-weight:650; font-size:13.5px}
+  .offer .why{color:var(--ink)}
+  .offer .say,.offer .chk2{color:var(--dim)}
+  .offer .chk2{color:var(--warm)}
+  .offer .src a{color:var(--multi); margin-right:10px; font-size:12px}
+  .offer .src span{font-size:11.5px; color:var(--dim)}
+  .ok{display:inline-block; font-size:10px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; padding:2px 6px; border-radius:4px; vertical-align:1px}
+  .ok.site{background:#e3efe5; color:var(--ok)} .ok.comm{background:#f6ecd7; color:var(--warm)} .ok.branch{background:#f3e3e0; color:var(--esc)} .ok.deck{background:#e7eef7; color:var(--multi)}
+  .offer .guar{color:var(--ok)}
+  #catalog{margin-top:14px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:4px 12px}
+  #catalog>summary{font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); padding:8px 0}
+  details em{font-style:normal; font-size:11px; text-transform:uppercase; letter-spacing:.04em; margin-left:4px}
+  .script{font-size:13.5px; background:#f3f1ec; border-radius:8px; padding:9px 10px; margin:4px 0; white-space:pre-wrap}
+  .script.health{background:#eef3f9; white-space:normal} .script.health p{margin:4px 0} .script.health .risk{font-size:12.5px; color:var(--dim)}
+  .script.health .hl a{display:inline-block; color:var(--multi); font-size:12.5px; margin-right:12px}
+  .script b{display:block; font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin-bottom:2px}
+  .mini{display:inline-block; font-size:12.5px; font-weight:600; padding:6px 10px; border-radius:7px;
+    border:1px solid var(--line); background:#fff; color:var(--ink); cursor:pointer; margin:2px 4px 2px 0; width:auto}
+  .links{font-size:13px; margin:6px 0 2px}
+  .links a{color:var(--multi); margin-right:12px}
+  .status{display:flex; gap:5px; flex-wrap:wrap; margin-top:8px; padding-top:8px; border-top:1px dashed var(--line)}
+  .status button{flex:1 1 auto; width:auto; margin:0; padding:8px 6px; font-size:12.5px; font-weight:600;
+    background:#fff; color:var(--ink); border:1.5px solid var(--line); border-radius:7px}
+  .status button.on{background:var(--ok); border-color:var(--ok); color:#fff}
+  .status button.on.no{background:var(--dim); border-color:var(--dim)}
+  button.big{width:100%; padding:14px; font-size:15px; font-weight:600; border:none; border-radius:9px;
+    background:var(--ink); color:#fff; cursor:pointer; margin-top:10px}
+  button.big.sec{background:#fff; color:var(--ink); border:1.5px solid var(--ink)}
+  .msg{font-size:13px; color:var(--ok); min-height:1em; margin-top:6px}
+  .note.sig{padding-top:0; color:var(--ink)}
+  .note{font-size:12px; color:var(--dim); padding:0 16px 26px; line-height:1.5}
+  .qhead{font-size:12px; color:var(--dim); margin:0 0 8px}
+  .q{background:#fff; border:1px solid var(--line); border-left:4px solid var(--line); border-radius:8px; padding:7px 10px; margin:0 0 6px; font-size:13px; line-height:1.35}
+  .q.hot{border-left-color:var(--hot)} .q.warm{border-left-color:var(--warm)} .q.watch{border-left-color:var(--watch)} .q.escalating{border-left-color:var(--esc)} .q.done{opacity:.55}
+  .q1{display:flex; gap:6px; align-items:baseline; flex-wrap:wrap}
+  .qn{font-size:11px; color:var(--dim)} .qname{font-weight:650; font-size:14px; color:var(--ink); text-decoration:none}
+  .qown{margin-left:auto; font-size:11px; font-weight:700; color:var(--hot)} .qst{font-size:11px; font-weight:700; color:var(--ok)}
+  .q2{color:var(--ink)} .q2 a{color:var(--multi); font-weight:600; text-decoration:none}
+  .q3{display:flex; gap:4px; flex-wrap:wrap; margin:3px 0}
+  .qc{font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; padding:1px 6px; border-radius:4px; background:#eceae5; color:var(--dim)}
+  .qc.hot{background:var(--hot); color:#fff} .qc.warm{background:var(--warm); color:#fff} .qc.watch{background:var(--watch); color:#fff}
+  .qc.esc{background:var(--esc); color:#fff} .qc.src{background:#fff; border:1px solid var(--line); color:var(--ink)} .qc.flag{background:#fbf0ee; color:var(--esc)}
+  .q4{font-size:12px; color:var(--dim)} .q4 b{color:var(--ink); font-weight:600}
+  .chk input[type=radio]{position:absolute; opacity:0; pointer-events:none}
+  .empty{color:var(--dim); padding:26px 0; text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>PROTool — Prospect Call List</h1>
+  <div class="sub"><b>Miles Davis · Orkin Branch 984 · Monroe, CT.</b> Load any mix of reports — Material Usage, Service Calls Completed, Customer Concerns, Cross Marketing. Accounts are matched across reports and ranked. Runs on this device only.</div>
+</header>
+
+<div class="pad">
+  <input type="file" id="file" accept=".xlsx,.xls,.csv" multiple>
+  <ul class="loaded" id="loaded"></ul>
+  <div class="me">
+    <input id="myname" placeholder="Your name (blank = territory owner)" autocomplete="name">
+    <input id="mynum" placeholder="Callback number (blank = branch line)" inputmode="tel">
+  </div>
+  <div class="me"><input id="mytitle" placeholder="Your title (blank = Home Service Inspector)"></div>
+  <p class="ctrule">Connecticut: sales calls and texts only between 9 a.m. and 8 p.m., and a sales text needs the customer's written consent first. Check with compliance how the state's telemarketing law applies to calls to current customers.</p>
+
+  <fieldset>
+    <legend>Lists</legend>
+    <div class="row" id="srcs">
+      <label class="chk"><input type="checkbox" value="new" checked><span>New customers</span></label>
+      <label class="chk"><input type="checkbox" value="sc" checked><span>Callbacks</span></label>
+      <label class="chk"><input type="checkbox" value="cc" checked><span>Concerns</span></label>
+      <label class="chk"><input type="checkbox" value="mu" checked><span>Material usage</span></label>
+      <label class="chk"><input type="checkbox" value="pcnotc"><span>PC / No TC</span></label>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Pests</legend>
+    <div class="row" id="pests">
+      <label class="chk"><input type="checkbox" value="mice" checked><span>Mice</span></label>
+      <label class="chk"><input type="checkbox" value="roach" checked><span>Roaches</span></label>
+      <label class="chk"><input type="checkbox" value="ant" checked><span>Ants</span></label>
+      <label class="chk"><input type="checkbox" value="termite" checked><span>Termites</span></label>
+      <label class="chk"><input type="checkbox" value="bedbug"><span>Bed bugs</span></label>
+      <label class="chk"><input type="checkbox" value="rat"><span>Rats</span></label>
+      <label class="chk"><input type="checkbox" value="sting"><span>Stinging</span></label>
+      <label class="chk"><input type="checkbox" value="other"><span>Other</span></label>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Territory (Branch 984)</legend>
+    <div class="row" id="owners">
+      <label class="chk"><input type="checkbox" value="Larry" checked><span>Larry<small>13 towns · Danbury to Milford</small></span></label>
+      <label class="chk"><input type="checkbox" value="Tomie" checked><span>Tomie<small>17 towns · New Haven area + Bridgeport</small></span></label>
+      <label class="chk"><input type="checkbox" value="Jerry" checked><span>Jerry<small>7 towns · Greenwich to Fairfield</small></span></label>
+      <label class="chk"><input type="checkbox" value="Office" checked><span>Office<small>any other town</small></span></label>
+      <label class="chk"><input type="checkbox" value="?" checked><span>Unplaced<small>no town in report</small></span></label>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Town — most prospects first</legend>
+    <select id="town"><option value="">All towns</option></select>
+  </fieldset>
+
+  <fieldset>
+    <legend>Show</legend>
+    <div class="row" id="opts">
+      <label class="chk"><input type="checkbox" value="watch"><span>Monitoring-only</span></label>
+      <label class="chk"><input type="checkbox" value="pastdue"><span>Past-due accts</span></label>
+      <label class="chk"><input type="checkbox" value="done"><span>Booked / declined</span></label>
+      <label class="chk"><input type="checkbox" value="disc" checked><span>Up to 15% off<small>in scripts</small></span></label>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>View</legend>
+    <div class="row" id="view">
+      <label class="chk"><input type="radio" name="view" value="cards"><span>Full cards<small>scripts, notes, offers</small></span></label>
+      <label class="chk"><input type="radio" name="view" value="quick"><span>Quick view<small>key facts only</small></span></label>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Service Pro</legend>
+    <select id="pro"><option value="">All Service Pros</option></select>
+  </fieldset>
+
+  <details id="catalog"><summary>Orkin services — checked against orkin.com, rollins.com &amp; the Orkin Inspect residential deck (11/13/2026)</summary><div id="catbody"></div></details>
+
+  <div class="stats" id="stats" hidden></div>
+  <button class="big" id="txt" hidden>Save call sheet (.txt)</button>
+  <button class="big sec" id="csv" hidden>Save as CSV</button>
+  <button class="big sec" id="html" hidden>Save as web page (.html) — opens offline</button>
+  <button class="big sec" id="copy" hidden>Copy call sheet</button>
+  <div class="msg" id="msg"></div>
+</div>
+
+<div class="pad" id="list"></div>
+<p class="note" id="note" hidden></p>
+<p class="note sig">PROTool for <b>Miles Davis</b> · Orkin Branch 984 (Monroe, CT) · built by Devon Davis, Home Service Inspector, Branch 311 · 11/15/2026</p>
+
+<script>
+/* ======================================================================
+   COUNTY LOOKUP — municipalities + USPS place names, ZIP for ambiguous towns
+   ====================================================================== */
+const MUNI = {
+FAIRFIELD:['Bethel','Bridgeport','Brookfield','Danbury','Darien','Easton','Fairfield','Greenwich','Monroe','New Canaan','New Fairfield','Newtown','Norwalk','Redding','Ridgefield','Shelton','Sherman','Stamford','Stratford','Trumbull','Weston','Westport','Wilton'],
+'NEW HAVEN':['Ansonia','Beacon Falls','Bethany','Branford','Cheshire','Derby','East Haven','Guilford','Hamden','Madison','Meriden','Middlebury','Milford','Naugatuck','New Haven','North Branford','North Haven','Orange','Oxford','Prospect','Seymour','Southbury','Wallingford','Waterbury','West Haven','Wolcott','Woodbridge'],
+LITCHFIELD:['Barkhamsted','Bethlehem','Bridgewater','Canaan','Colebrook','Cornwall','Goshen','Harwinton','Kent','Litchfield','Morris','New Hartford','New Milford','Norfolk','North Canaan','Plymouth','Roxbury','Salisbury','Sharon','Thomaston','Torrington','Warren','Washington','Watertown','Winchester','Woodbury'],
+HARTFORD:['Avon','Berlin','Bloomfield','Bristol','Burlington','Canton','East Granby','East Hartford','East Windsor','Enfield','Farmington','Glastonbury','Granby','Hartford','Hartland','Manchester','Marlborough','New Britain','Newington','Plainville','Rocky Hill','Simsbury','Southington','South Windsor','Suffield','West Hartford','Wethersfield','Windsor','Windsor Locks'],
+MIDDLESEX:['Chester','Clinton','Cromwell','Deep River','Durham','East Haddam','East Hampton','Essex','Haddam','Killingworth','Middlefield','Middletown','Old Saybrook','Portland','Westbrook'],
+'NEW LONDON':['Bozrah','Colchester','East Lyme','Franklin','Griswold','Groton','Lebanon','Ledyard','Lisbon','Lyme','Montville','New London','North Stonington','Norwich','Old Lyme','Preston','Salem','Sprague','Stonington','Voluntown','Waterford'],
+TOLLAND:['Andover','Bolton','Columbia','Coventry','Ellington','Hebron','Mansfield','Somers','Stafford','Tolland','Union','Vernon','Willington'],
+WINDHAM:['Ashford','Brooklyn','Canterbury','Chaplin','Eastford','Hampton','Killingly','Plainfield','Pomfret','Putnam','Scotland','Sterling','Thompson','Windham','Woodstock']};
+/* village / post-office names -> the town they sit in (the reports often carry the mailing name, not the town) */
+const PLACE_TOWN={'Sandy Hook':'Newtown','Botsford':'Newtown','Hawleyville':'Newtown','Stevenson':'Monroe','Huntington':'Shelton',
+  'West Redding':'Redding','Redding Ridge':'Redding','Redding Center':'Redding','Georgetown':'Redding','Devon':'Milford',
+  'Cos Cob':'Greenwich','Old Greenwich':'Greenwich','Riverside':'Greenwich','Rowayton':'Norwalk','South Norwalk':'Norwalk','Noroton':'Darien',
+  'Southport':'Fairfield','Greenfield Hill':'Fairfield','South Britain':'Southbury','Yalesville':'Wallingford','Whitneyville':'Hamden',
+  'Northford':'North Branford','Stony Creek':'Branford','Oakville':'Watertown','Terryville':'Plymouth','Winsted':'Winchester','Lakeville':'Salisbury',
+  'Gaylordsville':'New Milford','Unionville':'Farmington','Plantsville':'Southington','Higganum':'Haddam','Moodus':'East Haddam',
+  'Mystic':'Stonington','Niantic':'East Lyme','Uncasville':'Montville','Storrs':'Mansfield','Rockville':'Vernon','Willimantic':'Windham','Danielson':'Killingly'};
+const PLACES={}; const TOWN_CTY=new Map();
+for(const [c,ns] of Object.entries(MUNI)) for(const n of ns) TOWN_CTY.set(n,c);
+for(const [p,t] of Object.entries(PLACE_TOWN)) (PLACES[TOWN_CTY.get(t)]=PLACES[TOWN_CTY.get(t)]||[]).push(p);
+/* every Connecticut town name is used once in the state, so no ZIP tie-break is needed */
+const AMBIG = new Set(); const ZIP_FIX = {};
+const SUF = /\b(TWP|TOWNSHIP|BORO|BOROUGH|CITY|TOWN|VILLAGE|VLG)\b/g;
+const nc = s => String(s??'').toUpperCase().replace(/[.,'`]/g,'').replace(/-/g,' ').replace(/\s+/g,' ').trim();
+const nl = s => nc(s).replace(SUF,'').replace(/\s+/g,' ').trim();
+const EXACT=new Map(), LOOSE=new Map();
+for(const [c,ns] of Object.entries(MUNI)) for(const n of ns){EXACT.set(nc(n),c); if(!LOOSE.has(nl(n)))LOOSE.set(nl(n),c);}
+for(const [c,ns] of Object.entries(PLACES)) for(const n of ns){if(!EXACT.has(nc(n)))EXACT.set(nc(n),c); if(!LOOSE.has(nl(n)))LOOSE.set(nl(n),c);}
+function county(city,zip){
+  const z=zip5(zip);
+  if(EXACT.has(nc(city)) && !AMBIG.has(nc(city))) return EXACT.get(nc(city));   // e.g. Union City stays Hudson
+  if(AMBIG.has(nc(city))||AMBIG.has(nl(city))) return ZIP_FIX[z] || 'AMBIGUOUS';
+  return EXACT.get(nc(city)) ?? LOOSE.get(nl(city)) ?? null;
+}
+
+/* ======================================================================
+   TERRITORY — Branch 984 (Monroe, CT), by town, as given by the branch 11/15/2026
+   Larry 13 towns | Tomie 17 towns | Jerry 7 towns | any other town -> Office
+   Georgetown straddles Redding, Wilton and Weston — all Larry's.
+   ====================================================================== */
+const TERR={
+  Larry:['New Fairfield','Danbury','Bethel','Newtown','Ridgefield','Redding','Wilton','Weston','Easton','Monroe','Trumbull','Shelton','Milford'],
+  Tomie:['Southbury','Oxford','Seymour','Beacon Falls','Bethany','Ansonia','Derby','Woodbridge','Orange','Hamden','New Haven','West Haven','East Haven','North Haven','Wallingford','Stratford','Bridgeport'],
+  Jerry:['Greenwich','Stamford','New Canaan','Darien','Norwalk','Westport','Fairfield']};
+const OWNERS=['Larry','Tomie','Jerry'];
+const TOWN_OWNER=new Map(); for(const [o,ts] of Object.entries(TERR)) for(const t of ts) TOWN_OWNER.set(nc(t),o);
+const PLACE_NC=new Map(Object.entries(PLACE_TOWN).map(([p,t])=>[nc(p),nc(t)]));
+function owner(cty,city,zip){
+  if(cty==='UNKNOWN'||cty==='AMBIGUOUS') return '?';
+  const c=nc(city), t=PLACE_NC.get(c)||c;
+  return TOWN_OWNER.get(t) || TOWN_OWNER.get(nl(t)) || 'Office';
+}
+
+/* ======================================================================
+   REPORT DETECTION — figured out from the column headers, not the file name
+   ====================================================================== */
+const TYPES = {
+  mu:{label:'Material Usage',          test:h=>h.has('Account ID')&&h.has('Product Description')},
+  sc:{label:'Service Calls Completed', test:h=>h.has('accountid')&&h.has('eventname')},
+  cc:{label:'Customer Concerns',       test:h=>h.has('AccountNumber')&&h.has('contactlognote')},
+  cm:{label:'Cross Marketing',         test:h=>h.has('accountnumber')&&h.has('solddate')},
+};
+function sheetsToReports(wb){
+  const found=[];
+  for(const name of wb.SheetNames){
+    const grid=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:'',raw:true,blankrows:false});
+    for(let i=0;i<Math.min(grid.length,15);i++){
+      const hdr=grid[i].map(h=>String(h??'').trim()), hs=new Set(hdr);
+      const type=Object.keys(TYPES).find(k=>TYPES[k].test(hs));
+      if(!type) continue;
+      const seen={}, keys=hdr.map(h=>{ seen[h]=(seen[h]||0)+1; return seen[h]>1?`${h}_${seen[h]}`:h; });
+      const rows=grid.slice(i+1).map(r=>Object.fromEntries(keys.map((k,j)=>[k,r[j]??''])));
+      found.push({type,rows}); break;
+    }
+  }
+  return found;
+}
+
+/* ---------- dates: Excel serials, real dates and "10/17/2026 ..." strings → day numbers ---------- */
+function dayNum(v){
+  if(v instanceof Date && !isNaN(v)) return Math.round((v.getTime()-v.getTimezoneOffset()*6e4)/864e5);
+  if(typeof v==='number' && v>20000 && v<80000) return Math.round(v)-25569;
+  const m=String(v??'').match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  if(m){ const y=+m[3]<100?2000+ +m[3]:+m[3]; return Math.round(Date.UTC(y,+m[1]-1,+m[2])/864e5); }
+  const n=Number(v); if(n>20000&&n<80000) return Math.round(n)-25569;
+  return 0;
+}
+const fmtDay=n=>{ if(!n) return ''; const d=new Date(n*864e5); return `${d.getUTCMonth()+1}/${d.getUTCDate()}`; };
+
+/* ======================================================================
+   PEST SIGNALS
+   ====================================================================== */
+// Material Usage — what the tech actually applied (same rules as the original rodent/pest list)
+const MOUSE=/\bMOUSE\b|\bMICE\b|TIN\s*CAT/i, RODAI=/BROMADIOLONE|BROMETHALIN|DIFETHIALONE/i,
+      RAT=/\bRATS?\b/i, MON=/DETEX|DIAMOND\s*TRAP/i,
+      EXCL=/COPPER\s*MESH|STUFFIT|HARDWARE\s*CLOTH|GREAT\s*STUFF|RIDGE\s*GUARD|CAULK|PUR\s*BLACK/i;
+const ROACH=/\b(COCK)?ROACH(ES)?\b|GENTROL|HYDROPRENE|MAXFORCE\s*(FC|IMPACT|MAGNUM)|VENDETTA|INVICT\s*GOLD/i;
+const ANT=/\bANTS?\b|MAXFORCE\s*QUANTUM|INTICE|GOURMET/i;
+// InTice 10 Perimeter Bait is a broad-label granular bait (ants, roaches, crickets, earwigs, silverfish, millipedes —
+// Rockwell Labs label) that goes down on routine visits, so on its own it is not proof of an ant problem.
+const ANT_ROUTINE=/INTICE\s*10\b/i;
+// Recruit HD is the bait in the Sentricon system (Corteva / EPA label) — an account with it already has termite coverage.
+const TC_MU=/RECRUIT|SENTRICON/i, TC_EV=/TERMITE\s*BAIT|BAIT\s*MONITORING/i;
+
+// Free text (callback instructions, customer concern notes) — what the customer said
+const TXT=[
+  ['mice',   /\bMICE\b|\bMOUSE\b|RODENTS?\b|DROPPINGS|SNAP\s*TRAPS?|REBAIT/i],
+  ['rat',    /\bRATS?\b|BURROW/i],
+  ['roach',  /ROACH/i],
+  ['ant',    /\bANTS?\b/i],
+  ['termite',/TERMITE|SWARMER|MUD\s*TUBE/i],
+  ['bedbug', /BED\s*BUGS?|BEDBUG/i],
+  ['sting',  /WASPS?\b|HORNETS?|YELLOW\s*JACKETS?|\bBEES?\b|STUNG/i],
+  ['other',  /SPIDER|MOSQUITO|CRICKET|CENTIPEDE|MILLIPEDE|SILVERFISH|\bFLIES\b|\bFLY\b|OCCASIONAL INVADER|BEETLE|EARWIG|STINK\s*BUG|FLEAS?\b|\bTICKS?\b|\bMOTHS?\b|\bGNATS?\b|NOISE|IN (THE|MY) WALL/i]];
+// outcome text is mostly boilerplate ("inspected bait stations") — only count plain pest names there
+const STRICT=[['mice',/\bMICE\b|\bMOUSE\b|DROPPINGS/i],['roach',/ROACH/i],['ant',/\bANTS\b/i],['termite',/TERMITE|MUD\s*TUBE/i],['bedbug',/BED\s*BUGS?/i]];
+const pestsIn=(s,list=TXT)=>list.filter(([,re])=>re.test(s)).map(([k])=>k);
+
+// Occupancy — tenant / landlord, from the name on the account or the tech and office notes
+const OCC_TENANT=/\bTENANTS?\b|\bRENTERS?\b/i;
+const OCC_LANDLORD=/\bLANDLORD\b|PROPERTY\s*MANAG|\bMANAGEMENT\b|\bMGMT\b|\bREALTY\b|\bRENTALS?\b/i;
+function occName(a,...vals){ const t=vals.map(v=>String(v??'')).join(' ');
+  if(OCC_TENANT.test(t)) a.occ.tn=true; if(OCC_LANDLORD.test(t)) a.occ.ll=true; propNote(a,t); }
+function occNote(a,t){ propNote(a,t); if(OCC_TENANT.test(String(t??''))) a.occ.tnotes=true; if(/\bLANDLORD\b/i.test(String(t??''))) a.occ.llnotes=true; }
+const occOf=a=>({tenant:a.occ.tn?'name':a.occ.tnotes?'notes':'', landlord:a.occ.ll?'name':a.occ.llnotes?'notes':''});
+function occLabel(o){ return o.tenant==='name'?'Tenant':o.tenant==='notes'?'Tenants on site':o.landlord==='name'?'Landlord acct':o.landlord==='notes'?'Rental':''; }
+function occText(o){
+  if(o.tenant==='name') return 'Tenant — the name on the account says the person at this address rents. Termite, attic, exclusion and insulation work needs the owner\'s OK: get the landlord\'s name and number.';
+  if(o.tenant==='notes') return 'Tenants live here (from Service Pro or office notes) — the owner may live elsewhere or in another unit. Confirm who approves work before you pitch.';
+  if(o.landlord==='name') return 'Landlord or property-manager account — the owner approves work; a tenant may be the one who answers or lets you in.';
+  if(o.landlord==='notes') return 'Rental property (landlord in the notes) — confirm who approves work before you pitch.';
+  return ''; }
+
+// Property type — house / townhouse / apartment / condo. The reports have no such field, so it is read from
+// the address (a unit, apt or floor number) and from words in the names and notes; otherwise "House (likely)".
+// Tap a type on the card to set it yourself after checking Zillow — your choice is kept on this device.
+const PT_NAME={house:'House',town:'Townhouse',apt:'Apartment',condo:'Condo',unit:'Apt / condo unit',multi:'Multi-family'};
+const PT_UNIT=/(^|\s)(APT|APARTMENT|UNIT|STE|SUITE|FL|FLR|FLOOR|BSMT|PH)\b\.?\s*#?\s*[A-Z0-9-]+|#\s*[A-Z0-9]+|\b\d+(ST|ND|RD|TH)\s+(FL|FLR|FLOOR)\b/i;
+const PT_TRAIL=/\b(ST|STREET|AVE|AVENUE|RD|ROAD|DR|DRIVE|LN|LANE|PL|PLACE|CT|COURT|BLVD|TER|TERRACE|WAY|PKWY|CIR)\.?\s+(\d+[A-Z]?|[A-DF-MO-RT-VX-Z]\d*|[A-Z]\d+)$/i;   // "1 Sample Ave A12"; a lone N S E W is a direction
+function propAddr(a,v){ const t=String(v??'').replace(/\s+/g,' ').trim(); if(t && (PT_UNIT.test(t)||PT_TRAIL.test(t))) a.pt.unit=true; }
+function propNote(a,v){ const t=String(v??'');
+  if(/\bCONDO(MINIUM)?S?\b/i.test(t)) a.pt.condo=true;
+  if(/TOWN\s*HOUSE|TOWN\s*HOME/i.test(t)) a.pt.town=true;
+  if(/\bAPARTMENTS?\b|\bAPTS?\b/i.test(t)) a.pt.apt=true;
+  if(/\bUNITS\b|MULTI[\s-]?FAMILY|\b[2-4][\s-]?FAMILY\b|\b(TWO|THREE|FOUR)[\s-]FAMILY\b/i.test(t)) a.pt.multi=true;
+  if(/SINGLE[\s-]?FAMILY/i.test(t)) a.pt.house=true; }
+function ptRaw(a){ const p=a.pt;
+  return p.condo?{k:'condo',why:'notes'}:p.town?{k:'town',why:'notes'}:p.apt?{k:'apt',why:'notes'}:p.unit?{k:'unit',why:'address'}
+    :p.multi?{k:'multi',why:'notes'}:p.house?{k:'house',why:'notes'}
+    :(a.occ.tn||a.occ.tnotes)?{k:'',why:'rental'}:a.addr?{k:'house',why:'guess'}:{k:'',why:''}; }   // tenants + no unit: don't guess
+let PTYPE={};
+try{ PTYPE=JSON.parse(localStorage.getItem('pt984-ptype')||'{}')||{}; }catch(e){ PTYPE={}; }
+const ptOf=r=>PTYPE[r.id]?{k:PTYPE[r.id],why:'set'}:r.pt;
+const PT_WHY={set:'confirmed by you',notes:'from the names or notes',address:'unit in the address',guess:'no unit in the address — confirm on Zillow'};
+const ptLabel=r=>{ const p=ptOf(r); return !p.k?'':PT_NAME[p.k]+(p.why==='guess'?' (likely)':p.why==='set'?' ✓':''); };
+const ptTip=r=>['apt','condo','unit','multi'].includes(ptOf(r).k)?' Attic, exterior, gutter and termite work is usually the building owner\'s or association\'s call — find out who approves.':ptOf(r).k==='town'?' Shared walls and roofline — ask what the association covers.':'';
+function ptHTML(r){ const p=ptOf(r);
+  return `<p class="ptype"><b>Property:</b> ${p.k?`${esc(ptLabel(r))} <i>— ${esc(PT_WHY[p.why])}</i>.${esc(ptTip(r))}`:p.why==='rental'?'not sure — tenants live here, so it could be a house or an apartment. Check Zillow, then tap one.':'not known — no address in the reports loaded.'}
+    <span class="ptset"><i class="ptq">${p.why==='set'?'Confirmed. Tap it again to undo, or tap another to change:':'Confirm the property type:'}</i>${Object.keys(PT_BTN).map(k=>`<button class="ptb${p.why==='set'&&p.k===k?' on':''}" data-pt="${k}">${p.why==='set'&&p.k===k?'✓ ':''}${PT_BTN[k]}</button>`).join('')}</span></p>`; }
+/* one confirm button per property type (11/15/2026) — a confirmed type shows a green check on the card, in Quick view and in the exports */
+const PT_BTN={house:'House',town:'Townhouse',apt:'Apartment',condo:'Condo',multi:'Multi-family'};
+
+// Address key for cross-checking accounts: street number + street name (suffix and unit dropped) + town
+const ST_SUF=/\b(STREET|ST|AVENUE|AVE|AV|ROAD|RD|DRIVE|DR|LANE|LN|PLACE|PL|COURT|CT|BOULEVARD|BLVD|TERRACE|TER|TERR|PARKWAY|PKWY|WAY|CIRCLE|CIR|HIGHWAY|HWY|TURNPIKE|TPKE|PLAZA|PLZ|SQUARE|SQ|TRAIL|TRL)\b/g;
+function addrKey(street,city){
+  let t=nc(street).replace(/#.*$/,'').replace(/\b\d+(ST|ND|RD|TH)\s+(FL|FLR|FLOOR)\b.*$/,'')
+    .replace(/\b(APT|UNIT|FL|FLR|FLOOR|STE|SUITE|BSMT|BASEMENT|REAR|FRONT)\b.*$/,'');
+  t=t.replace(ST_SUF,' ').replace(/\b(\d+)(ST|ND|RD|TH)\b/g,'$1').replace(/\s+/g,' ').trim().replace(/\s[A-Z]$/,'');
+  const m=t.match(/^(\d+[A-Z]?)\s+(.+)$/); if(!m) return '';
+  const nm=m[2].replace(/\b(N|S|E|W|NORTH|SOUTH|EAST|WEST)\b/g,' ').replace(/\s+/g,' ').trim()||m[2];   // N Maple = Maple
+  return `${m[1]} ${nm}|${nl(city).replace(/\s+/g,'')}`;
+}
+
+// Customer-concern red flags
+const PASTDUE=/\bPD\s*BAL|PAST[\s-]?DUE|CC DECLIN|CARD DECLIN|\bBD\b|BAD DEBT|COLLECTION/i;
+const CANCEL=/WANTS? TO (CANCEL|CXL)|TO CXL|CANCEL (THE |MY |HIS |HER )?(ACCOUNT|ACCT|SERVICES?|SVC|PROGRAM|AGREEMENT)/i;
+const UPSET=/UPSET|ANGRY|NOT (HAPPY|PLEASED)|NO CALL NO SHOW|DAMAGED|NOT RESOLV|DID NOT RESOLVE|SECOND OPINION/i;
+const SENSITIVE=/DECEASED|PASSED AWAY|\bDEAD\b(?!\s+(MOUSE|MICE|RATS?|RODENTS?|ROACH(ES)?|BUGS?|ANTS?|ANIMALS?|BIRDS?|SQUIRRELS?))|SURGERY|HOSPITAL|FUNERAL/i;   // \"dead mouse\" is a pest note, not a personal one
+const PERSIST=/\bSTILL\b|\bAGAIN\b|\bMORE\b|KEEP(S)? (SEEING|COMING)|PERSIST|NOT (RESOLVED|WORKING)|BEGINNING TO ENTER/i;
+
+const PEST_NAME={mice:'Mice',rat:'Rats',roach:'Roaches',ant:'Ants',termite:'Termites',bedbug:'Bed bugs',sting:'Stinging insects',other:'Other pests'};
+const PEST_WORD={mice:'mice',rat:'rats',roach:'roaches',ant:'ants',termite:'termites',bedbug:'bed bugs',sting:'wasps/bees',other:'pest activity'};
+const PEST_AREA={mice:'the basement, attic and entry points',rat:'the foundation and yard',roach:'the kitchen, baths and plumbing gaps',
+  ant:'the foundation and kitchen',termite:'the foundation, basement and sill plate',bedbug:'the bedrooms',sting:'the eaves and vents',other:'the areas you flagged'};
+const SRC_NAME={new:'New customer',sc:'Callback',cc:'Concern',mu:'Material usage',pcnotc:'PC / No TC'};
+const TIER_RANK={hot:0,warm:1,watch:2};
+const tierName=t=>t==='hot'?'Confirmed':t==='warm'?'Probable':'Monitoring';
+
+/* ---------- name helpers ---------- */
+const tc=s=>String(s??'').toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
+function firstName(a){
+  if(a.first) return tc(a.first);
+  let n=String(a.name||a.billing||'').trim(); if(!n) return '';
+  if(n.includes(',')) n=n.split(',')[1]||n;
+  const w=n.split(/[\s\/&]+/).filter(x=>/^[A-Za-z'-]{2,}$/.test(x) && !/^(MR|MRS|MS|DR|THE|LLC|INC)$/i.test(x))[0];
+  return w?tc(w):'';
+}
+const cleanPhone=p=>{ const d=String(p??'').replace(/\D/g,''); const t=d.length===11&&d[0]==='1'?d.slice(1):d; return t.length===10?t:''; };
+const fmtPhone=d=>d?`(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}`:'';
+
+/* ======================================================================
+   BUILD — one record per account, every report adds to it
+   ====================================================================== */
+const META={files:[],anchor:0,skippedCommercial:0,hasMU:false};
+const MU_BY_ADDR=new Map();   // address key -> account IDs seen in Material Usage
+
+/* ======================================================================
+   WHO SERVICES THE ACCOUNT — cross-referenced from every report
+   Route (assigned pro): Cross Marketing routenumber > Customer Concerns routename > Service Calls routename
+   Route roster: Service Calls pairs each route with the employee who ran it, so
+   a route label such as "984-16 TONY K" resolves to the full name of the Service Pro who ran it.
+   Serviced by: Material Usage "Service Technician" + Service Calls callback "employee".
+   ====================================================================== */
+const ROUTE_RE=/^(\d{3}-\d{2})\s*(.*)$/;
+const ROSTER=new Map();                       // route code -> Map(employee -> count)
+const cleanName=s=>tc(String(s??'').replace(/\s+/g,' ').trim());
+function addRoute(a,label,src,d){
+  label=String(label??'').replace(/\s+/g,' ').trim(); const m=label.match(ROUTE_RE); if(!m) return;
+  const cur=a.routes.get(m[1])||{label,srcs:new Set(),d:0}; cur.srcs.add(src); cur.d=Math.max(cur.d,d||0); a.routes.set(m[1],cur);
+}
+function addSvc(a,who,d,src){
+  who=cleanName(who); if(!who) return;
+  const c=a.svc.get(who)||{n:0,d:0,srcs:new Set()}; c.n++; c.d=Math.max(c.d,d||0); c.srcs.add(src); a.svc.set(who,c);
+}
+function routeInfo(code,label){
+  const L=label.toUpperCase();
+  const kind=/STARTS/.test(L)?'starts':/RESCHEDUL/.test(L)?'resched':/\bHSI\b/.test(L)?'hsi':/INSPECTION/.test(L)?'insp':/MANAGER/.test(L)?'mgr'
+    :/MOSQUITO/.test(L)?'mosq':/-\s*-?\s*TC\b/.test(L)?'tc':'pc';
+  let name='';
+  const ros=ROSTER.get(code);
+  if((kind==='pc'||kind==='tc') && ros && ros.size) name=[...ros.entries()].sort((x,y)=>y[1]-x[1])[0][0];
+  if(!name) name=cleanName(label.replace(ROUTE_RE,'$2').replace(/-+\s*(TC|HSI|BRANCH MANAGER|SERVICE MANAGER)\b.*$/i,'').replace(/\bHSI\b|!+/gi,''));
+  return {code,kind,name};
+}
+const SRC_RANK={cm:0,cc:1,sc:2};
+function assignedPro(a){
+  const all=[...a.routes.entries()].map(([code,v])=>({...routeInfo(code,v.label),rank:Math.min(...[...v.srcs].map(s=>SRC_RANK[s])),d:v.d}));
+  const usable=all.filter(r=>r.kind!=='hsi'&&r.kind!=='insp').sort((x,y)=>(x.rank-y.rank)||(y.d-x.d));
+  const pro=usable.find(r=>r.kind==='pc'||r.kind==='mgr')||usable.find(r=>r.kind==='starts'||r.kind==='resched')||null;
+  const term=usable.find(r=>r.kind==='tc')||null;
+  return {pro,term};
+}
+const proLine=p=>!p?'':p.kind==='starts'?'Not on a route yet (Starts)':p.kind==='resched'?`Waiting to be rescheduled (route ${p.code})`:p.kind==='mgr'?`${p.name} (manager route ${p.code})`:`${p.name} · route ${p.code}`;
+function blank(id){ return {id,name:'',billing:'',first:'',addr:'',city:'',zip:'',phone:'',email:'',prog:'',
+  svc:new Map(),routes:new Map(),mats:new Map(),prod:new Map(),addrs:{mu:new Set(),other:new Set()},m:{mouse:false,rod:false,rat:false,mon:false,exc:false,wos:new Set()},
+  roachMu:{hit:false,wos:new Set()},antMu:{hit:false,strong:false,wos:new Set(),rwos:new Set()},tcMu:false,
+  occ:{tn:false,tnotes:false,ll:false,llnotes:false}, pt:{unit:false,condo:false,town:false,apt:false,multi:false,house:false}, cb:new Map(), ccP:new Map(), ccAsk:0, notes:[], flags:new Set(), hsi:[], insp:[], cm:null, srcs:new Set(), last:0}; }
+
+function build(reports){
+  const acc=new Map(); META.skippedCommercial=0; ROSTER.clear(); MU_BY_ADDR.clear(); META.hasMU=reports.some(x=>x.type==='mu');
+  const get=id=>{ id=String(id??'').trim().replace(/\.0$/,''); if(!id) return null; if(!acc.has(id)) acc.set(id,blank(id)); return acc.get(id); };
+  const setIf=(a,k,v)=>{ v=String(v??'').trim(); if(v && !a[k]) a[k]=v; };
+  const touch=(a,d)=>{ if(d>a.last) a.last=d; };
+
+  // anchor date for "new" = latest sale in Cross Marketing (falls back to today)
+  let anchor=0;
+  for(const rep of reports) if(rep.type==='cm') for(const r of rep.rows) anchor=Math.max(anchor,dayNum(r.solddate));
+  META.anchor=anchor||Math.floor(Date.now()/864e5);
+
+  for(const {type,rows} of reports){
+    for(const r of rows){
+      if(type==='mu'){
+        const pt=String(r['Property Type']??'').trim();
+        if(pt && !/^residential$/i.test(pt)){ META.skippedCommercial++; continue; }
+        { const t0=get(r['Account ID']); if(t0){ occName(t0,r['Site Name'],r['Billing Name']);
+            if(TC_MU.test(String(r['Product Description']||''))||TC_EV.test(`${r['Event Name']||''} ${r['Program Name']||''}`)) t0.tcMu=true;
+            propAddr(t0,r['Site Address']);
+            if(/INSPECT/i.test(String(r['Event Name']||'')) && dayNum(r['Completed Date'])) t0.insp.push({d:dayNum(r['Completed Date']),ev:String(r['Event Name']).trim(),who:cleanName(r['Service Technician']),src:'Material Usage'});
+            const k=addrKey(r['Site Address'],r['Site City']); if(k){ t0.addrs.mu.add(k); const s0=MU_BY_ADDR.get(k)||new Set(); s0.add(t0.id); MU_BY_ADDR.set(k,s0); }
+            t0.muAddr=t0.muAddr||[String(r['Site Address']||'').trim(),String(r['Site City']||'').trim()].filter(Boolean).join(', ');
+            const pd=String(r['Product Description']||'').trim();
+            if(pd){ const c=t0.prod.get(pd)||{q:0,unit:'',ai:'',epa:'',method:'',pests:new Set(),d:0,techs:new Set(),wos:new Set()};
+              c.q+=Number(r['Material QTY'])||0; c.unit=c.unit||String(r['Usage Unit']||'').trim().replace(/\(S\)/i,'s');
+              c.ai=c.ai||String(r['Active Ingredient']||'').trim(); c.epa=c.epa||String(r['EPA #']||'').trim();
+              c.method=c.method||String(r['Application Method']||'').trim();
+              String(r['WO Target Pest']||'').split(/[,;]/).map(x=>x.trim()).filter(Boolean).forEach(x=>c.pests.add(x));
+              c.d=Math.max(c.d,dayNum(r['Completed Date'])); if(r['Service Technician']) c.techs.add(cleanName(r['Service Technician']));
+              if(r['WO#']) c.wos.add(String(r['WO#'])); t0.prod.set(pd,c); } } }
+        if(r['Service Technician']){ const t=get(r['Account ID']); if(t){
+          const wo=String(r['WO#']||''); t.woSeen=t.woSeen||new Set();
+          if(!t.woSeen.has(wo)){ t.woSeen.add(wo); addSvc(t,r['Service Technician'],dayNum(r['Completed Date']),'mu'); } } }
+        const p=String(r['Product Description']||''), ai=String(r['Active Ingredient']||''), eq=String(r['Equipment']||''), txt=p+' '+ai;
+        const mouse=MOUSE.test(p), rod=RODAI.test(ai), rat=RAT.test(p)&&!mouse, mon=MON.test(p)||/MECHANICAL RODENT/i.test(eq), exc=EXCL.test(p);
+        const rodent=mouse||rod||rat||mon||exc, roach=ROACH.test(txt), ant=ANT.test(txt);
+        if(!(rodent||roach||ant)) continue;
+        const a=get(r['Account ID']); if(!a) continue;
+        setIf(a,'name',r['Site Name']); setIf(a,'billing',r['Billing Name']); setIf(a,'addr',r['Site Address']);
+        setIf(a,'city',r['Site City']); setIf(a,'prog',r['Program Name']);
+        a.srcs.add('mu'); touch(a,dayNum(r['Completed Date']));
+        const wo=String(r['WO#']||'');
+        if(rodent){ const m=a.m; m.mouse||=mouse; m.rod||=rod; m.rat||=rat; m.mon||=mon; m.exc||=exc; if(wo) m.wos.add(wo); }
+        if(roach){ a.roachMu.hit=true; if(wo) a.roachMu.wos.add(wo); }
+        if(ant){ a.antMu.hit=true; if(ANT_ROUTINE.test(p)){ if(wo) a.antMu.rwos.add(wo); } else { a.antMu.strong=true; if(wo) a.antMu.wos.add(wo); } }
+        if(p){ const cur=a.mats.get(p)||{q:0,pests:new Set()}; cur.q+=Number(r['Material QTY'])||0;
+          if(rodent) cur.pests.add('mice'); if(roach) cur.pests.add('roach'); if(ant) cur.pests.add('ant'); a.mats.set(p,cur); }
+      }
+      else if(type==='sc'){
+        const a=get(r.accountid); if(!a) continue;
+        setIf(a,'name',r.customername); occName(a,r.customername); occNote(a,`${r.jobinstructions||''} ${r.outcome||''}`);
+        const ev=String(r.eventname||''), d=dayNum(r.completeddate)||dayNum(r.entereddate), who=String(r.employee||'').trim(),
+              route=String(r.routename||'');
+        touch(a,d);
+        const rm=route.replace(/\s+/g,' ').trim().match(ROUTE_RE);
+        if(rm && who){ const ros=ROSTER.get(rm[1])||new Map(); const w=cleanName(who); ros.set(w,(ros.get(w)||0)+1); ROSTER.set(rm[1],ros); }
+        addRoute(a,route,'sc',d);
+        if(/HSI/i.test(route) && who){ a.hsi.push({who:tc(who),d,ev}); }
+        if(d && (/INSPECT/i.test(ev)||/HSI|INSPECTION/i.test(route))) a.insp.push({d,ev:ev||'Inspection',who:tc(who),src:'Service Calls'});
+        if(!/callback/i.test(ev)){ continue; }
+        a.srcs.add('sc');
+        const ins=String(r.jobinstructions||'').trim(), out=String(r.outcome||'').trim();
+        let ps=[...new Set([...pestsIn(ins),...pestsIn(out,STRICT)])];
+        if(!ps.length && /TC|TB/i.test(String(r.reportcategory||''))) ps=['termite'];
+        if(ps.includes('mice')&&ps.includes('rat')) { ps=ps.filter(x=>x!=='rat'); a.m.rat=true; }
+        if(!ps.length) ps=['other'];
+        const named=!(ps.length===1&&ps[0]==='other'&&!pestsIn(ins).includes('other'));
+        for(const k of ps){ const c=a.cb.get(k)||{n:0,named,d:0}; c.n++; c.named=c.named||named; c.d=Math.max(c.d,d); a.cb.set(k,c); }
+        if(who && !/HSI/i.test(route)) addSvc(a,who,d,'sc');
+        if(ins) a.notes.push({src:'sc',d,t:`Callback instructions: ${ins}`});
+        if(out && !/^thanks for choosing/i.test(out)) a.notes.push({src:'sc',d,t:`Service Pro result: ${out}`});
+      }
+      else if(type==='cc'){
+        const pt=String(r.propertytypename||r.PropertyType||'').trim();
+        if(pt && !/^residential$/i.test(pt)){ META.skippedCommercial++; continue; }
+        const a=get(r.AccountNumber); if(!a) continue;
+        setIf(a,'name',r.AccountName); occName(a,r.AccountName); occNote(a,r.contactlognote); setIf(a,'addr',r.ContactAddress); propAddr(a,r.ContactAddress); if(String(r.SecondAddress??'').trim()) a.pt.unit=true; setIf(a,'city',r.City); { const k=addrKey(r.ContactAddress,r.City); if(k) a.addrs.other.add(k); }
+        setIf(a,'zip',r.PostalCode); setIf(a,'prog',r.ProgramName);
+        if(!a.phone) a.phone=cleanPhone(r.PhoneNumber); setIf(a,'email',r.EmailAddress);
+        const note=String(r.contactlognote||'').trim(), type2=`${r.ContactLogType||''} ${r.ComplaintType||''}`, d=dayNum(r.DateEntered);
+        touch(a,d); addRoute(a,r.routename,'cc',d);
+        if(PASTDUE.test(note)) a.flags.add('pastdue');
+        if(/wants to cancel|cancellation/i.test(type2) || CANCEL.test(note)) a.flags.add('cancel');
+        if(UPSET.test(note)) a.flags.add('upset');
+        if(SENSITIVE.test(note)) a.flags.add('sensitive');
+        const billingOnly=PASTDUE.test(note)&&!pestsIn(note).length;
+        if(note && !billingOnly) a.notes.push({src:'cc',d,t:`${String(r.ComplaintType||'Note').trim()}: ${note}`});
+        if(billingOnly) continue;
+        let ps=pestsIn(note);
+        if(ps.includes('mice')&&ps.includes('rat')){ ps=ps.filter(x=>x!=='rat'); a.m.rat=true; }
+        // a "noise in the wall" with no pest named reads as rodent, not "other"
+        if(ps.length===1&&ps[0]==='other'&&/NOISE|IN (THE|MY) WALL|ATTIC/i.test(note)) ps=['mice'];
+        if(ps.length){
+          a.srcs.add('cc');
+          for(const k of ps){ const c=a.ccP.get(k)||{n:0,esc:false,d:0}; c.n++; c.esc=c.esc||PERSIST.test(note); c.d=Math.max(c.d,d); a.ccP.set(k,c); }
+        } else if(/additional services|service problem/i.test(type2) && !/mosquito/i.test(note)){
+          a.srcs.add('cc'); a.ccAsk++;
+        }
+      }
+      else if(type==='cm'){
+        const a=get(r.accountnumber); if(!a) continue;
+        const nm=[r.sitefirstname,r.sitelastname].map(x=>String(x??'').trim()).filter(Boolean).join(' ');
+        setIf(a,'name',r.sitebusinessname||nm); setIf(a,'first',r.sitefirstname);
+        occName(a,...Object.entries(r).filter(([k])=>/name/i.test(k)&&!/event|program|route|branch/i.test(k)).map(([,v])=>v));
+        const street=[r.siteaddressstreetnumber,r.siteaddressstreetname,r.siteaddressstreetsuffix].map(x=>String(x??'').trim()).filter(Boolean).join(' ');
+        setIf(a,'addr',street); setIf(a,'city',tc(r.siteaddresscity)); { const k=addrKey(street,r.siteaddresscity); if(k) a.addrs.other.add(k); } setIf(a,'zip',r.siteaddresszip); setIf(a,'prog',r.programname);
+        if(!a.phone) a.phone=cleanPhone(r.sitephone)||cleanPhone(r.accountphone);
+        setIf(a,'email',r.siteemail||r.accountemail);
+        a.cm={sold:dayNum(r.solddate),next:dayNum(r.nextwoscheduled),nextEv:String(r.nextwoeventname||'').trim(),
+              lastD:dayNum(r.lastwocompleted),lastEv:String(r.nextwoeventname_2||'').trim(),
+              route:String(r.routenumber||'').trim(),cat:String(r.category||'').trim().toLowerCase()};
+        if(a.cm.lastD && /INSPECT/i.test(a.cm.lastEv)) a.insp.push({d:a.cm.lastD,ev:a.cm.lastEv,who:'',src:'Cross Marketing'});
+        touch(a,a.cm.lastD); addRoute(a,r.routenumber,'cm',a.cm.lastD||a.cm.sold);
+      }
+    }
+  }
+
+  /* ---------- turn raw evidence into signals ---------- */
+  const out=[];
+  for(const a of acc.values()){
+    const sig=[], m=a.m;
+    // Material usage — identical rules to the original list
+    const anyRodent=m.mouse||m.rod||m.rat||m.mon||m.exc;
+    const sealingOnly=m.exc && !(m.mouse||m.rod||m.rat||m.mon);
+    const ratOnly=m.rat && !m.mouse && !m.rod;
+    if(a.srcs.has('mu')){
+      if(anyRodent && !sealingOnly && !ratOnly){
+        const tier=(m.mouse||m.exc)?'hot':m.rod?'warm':'watch', v=m.wos.size, esc=v>1;
+        sig.push({src:'mu',pest:'mice',tier,n:v,esc,
+          angle: esc&&m.mouse ? "Repeat mouse work — treatment isn't holding. Lead with a full inspection to find the entry point."
+               : m.exc ? 'The Service Pro already sealed entry points. Ask what else they found — attic, foundation, gutters.'
+               : m.mouse ? "Confirmed mouse activity. Offer the full inspection to catch what traps won't."
+               : tier==='warm' ? 'Rodent bait applied. Confirm the species and whether activity stopped.'
+               : 'Monitoring only. Quick check-in — is anything showing up?'});
+      }
+      if(a.roachMu.hit){ const v=a.roachMu.wos.size, esc=v>1;
+        sig.push({src:'mu',pest:'roach',tier:'hot',n:v,esc,angle: esc ? `Roaches treated on ${v} visits — they're coming from somewhere we haven't found. Lead with a full inspection: kitchen, baths, gaps around plumbing.`
+          : "Roach treatment done. Ask if they're still seeing any. If so, a full inspection finds where they're coming from."}); }
+      if(a.antMu.strong){ const v=a.antMu.wos.size, esc=v>1;
+        sig.push({src:'mu',pest:'ant',tier:'hot',n:v,esc,angle: esc ? `Ants treated on ${v} visits — usually moisture or a gap at the foundation. Inspect outside: mulch against the house, gutters, foundation.`
+          : 'Ant treatment done. Ask if the trails stopped. Check outside for moisture — mulch against the house, clogged gutters.'}); }
+      else if(a.antMu.hit) sig.push({src:'mu',pest:'ant',tier:'watch',routine:true,n:a.antMu.rwos.size,esc:false,
+        angle:"Perimeter bait only (InTice 10) — a general bait for ants, roaches, crickets and more that goes down on regular visits. Not proof of an ant problem; ask what they're seeing."});
+    }
+    // Callbacks — the treatment didn't hold
+    for(const [k,c] of a.cb){
+      const w=PEST_WORD[k];
+      sig.push({src:'sc',pest:k,tier:c.named?'hot':'watch',n:c.n,esc:c.n>1,d:c.d,
+        angle: !c.named ? `Callback on ${fmtDay(c.d)} — pest not written down. Ask what brought us back out.`
+          : c.n>1 ? `${c.n} callbacks for ${w} — the regular service isn't fixing it. Lead with a full inspection to find the source.`
+          : `Callback for ${w} on ${fmtDay(c.d)}. Make sure it's resolved, then offer the full inspection — ${PEST_AREA[k]}.`});
+    }
+    // Customer concerns — they called us
+    for(const [k,c] of a.ccP){
+      sig.push({src:'cc',pest:k,tier:'hot',n:c.n,esc:c.esc||c.n>1,d:c.d,
+        angle: (c.esc||c.n>1) ? `Called in about ${PEST_WORD[k]} and it's still happening. Own it, then offer a complete inspection of ${PEST_AREA[k]}.`
+          : `Called in about ${PEST_WORD[k]} on ${fmtDay(c.d)}. Follow up personally and offer to look at ${PEST_AREA[k]}.`});
+    }
+    if(a.ccAsk && !a.ccP.size) sig.push({src:'cc',pest:null,ask:true,tier:'warm',n:a.ccAsk,esc:false,
+      angle:'Asked for additional service. Find out what they\'re seeing — read the note first.'});
+    // Cross Marketing — new sales and pest-only customers
+    if(a.cm){
+      const c=a.cm, isNew=c.sold && c.sold>=META.anchor-30;
+      if(isNew){
+        const firstDone=/1st service/i.test(c.lastEv)&&c.lastD>=c.sold;
+        sig.push({src:'new',pest:null,tier:'hot',n:1,esc:false,
+          angle:`Sold ${fmtDay(c.sold)}. ${firstDone?`First service done ${fmtDay(c.lastD)} — welcome call and get their inspection on the books.`
+            : c.next?`Next visit ${fmtDay(c.next)} (${c.nextEv||'service'}). Confirm their inspection is scheduled.`
+            : 'No visit on the books yet — confirm they got their inspection.'}`});
+      }
+      if((c.cat==='pc' || !c.cat) && !a.tcMu){
+        const soon=c.next && c.next>=META.anchor && c.next<=META.anchor+21;
+        sig.push({src:'pcnotc',pest:null,tier:'watch',n:1,esc:false,soon,
+          angle: soon ? `Pest-only plan, no termite. Service on ${fmtDay(c.next)} — add a termite, attic and gutter check to that visit.`
+                      : 'Pest-only plan, no termite coverage. Good candidate for a termite + attic inspection.'});
+      }
+      a.srcs.add(isNew?'new':'pcnotc');
+    }
+    if(!sig.length) continue;
+    // ---- products: Material Usage cross-checked by account # and address ----
+    let prodSrc=a, pm='none', pmOther='';
+    const others=[...a.addrs.other];
+    if(a.prod.size){
+      pm = !a.addrs.mu.size || !others.length ? 'id' : others.some(k=>a.addrs.mu.has(k)) ? 'both' : 'idaddr-diff';
+    } else {
+      const keys=others;
+      for(const k of keys){ const ids=[...(MU_BY_ADDR.get(k)||[])].filter(x=>x!==a.id&&acc.get(x)?.prod.size); if(ids.length){ prodSrc=acc.get(ids[0]); pm='addr'; pmOther=ids[0]; break; } }
+    }
+    const products=pm==='none'?[]:[...prodSrc.prod.entries()].map(([n,v])=>({n,q:Math.round(v.q*100)/100,unit:v.unit,ai:v.ai,epa:v.epa,method:v.method,
+      pests:[...v.pests],d:v.d,techs:[...v.techs],visits:v.wos.size})).sort((x,y)=>(y.d-x.d)||(y.visits-x.visits));
+    out.push({prodMatch:pm,prodOther:pmOther,prodAddr:prodSrc.muAddr||'',products,id:a.id,name:a.name,billing:a.billing,first:a.first,addr:a.addr,city:a.city,zip:a.zip,
+      phone:a.phone,email:a.email,prog:a.prog,tcMu:a.tcMu,occ:occOf(a),pt:ptRaw(a),cty:a.city?county(a.city,a.zip):'UNKNOWN',cm:a.cm,owner:'',
+      ...assignedPro(a),svc:[...a.svc.entries()].map(([who,v])=>({who,n:v.n,d:v.d})).sort((x,y)=>(y.n-x.n)||(y.d-x.d)),
+      techs:[...a.svc.keys()],flags:[...a.flags],insp:inspOf(a),hsi:a.hsi.sort((x,y)=>y.d-x.d),rat:m.rat,last:a.last,
+      notes:a.notes.sort((x,y)=>y.d-x.d),sig,
+      reports:[...new Set([...a.srcs].map(s=>s==='new'||s==='pcnotc'?'cm':s))],
+      mats:[...a.mats.entries()].map(([n,v])=>[n,v.q,[...v.pests]]).sort((x,y)=>y[1]-x[1])});
+  }
+  for(const r of out) r.owner=owner(r.cty,r.city,r.zip);
+  return out;
+}
+
+/* ======================================================================
+   FILTER + RANK
+   ====================================================================== */
+let ALL=[];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const picked=id=>[...document.querySelectorAll('#'+id+' input:checked')].map(i=>i.value);
+const mismatch=r=>!!(r.name&&r.billing&&r.billing.toUpperCase()!==r.name.toUpperCase());
+const ME_NAMES=()=>{ const v=$('#myname').value.trim(); return v?[nc(v)]:[]; };
+/* "mine" = the name typed at the top; with the box empty, a visit by the account's own territory owner (first name) counts as theirs */
+const isMine=(h,a)=>{ const m=ME_NAMES(); return m.length?m.includes(nc(h.who)):OWNERS.includes(a.owner)&&nc(h.who).split(' ')[0]===nc(a.owner); };
+
+/* call results, kept on this device */
+let STATUS={};
+try{ STATUS=JSON.parse(localStorage.getItem('pt984-status')||'{}')||{}; }catch(e){ STATUS={}; }
+const saveStatus=()=>{ try{ localStorage.setItem('pt984-status',JSON.stringify(STATUS)); }catch(e){} };
+const ST_NAME={na:'No answer',vm:'Left VM',booked:'Booked',no:'Not interested'};
+
+function score(s){
+  if(s.src==='sc') return (s.tier==='hot'?40:18)+15*(s.n-1);
+  if(s.src==='cc') return s.ask?15:35+(s.esc?15:0);
+  if(s.src==='new') return 30;
+  if(s.src==='mu') return {hot:25,warm:15,watch:5}[s.tier]+(s.esc?15:0);
+  if(s.src==='pcnotc') return 6+(s.soon?6:0);
+  return 0;
+}
+
+function current(skipTown){
+  const ow=picked('owners'), ps=picked('pests'), ss=picked('srcs'), op=picked('opts'), out=[], tf=skipTown?'':$('#town').value;
+  const hidden={pastdue:0,done:0};
+  for(const a of ALL){
+    if(!ow.includes(a.owner)) continue;
+    if(tf && nl(a.city)!==tf) continue;
+    const pf=$('#pro').value;
+    if(pf==='__STARTS__' ? a.pro?.kind!=='starts' : pf && !(a.pro?.name===pf || a.term?.name===pf || a.svc.some(t=>t.who===pf))) continue;
+    const vis=a.sig.filter(s=>ss.includes(s.src) && (s.pest===null || ps.includes(s.pest))
+      && !(s.src==='mu' && s.tier==='watch' && !op.includes('watch')));
+    // a pest-free signal (new / PC-no-TC) can't carry a card alone when the only pest evidence was filtered out
+    if(!vis.length) continue;
+    if(a.flags.includes('pastdue') && !op.includes('pastdue')){ hidden.pastdue++; continue; }
+    const st=STATUS[a.id]?.s;
+    if((st==='booked'||st==='no') && !op.includes('done')){ hidden.done++; continue; }
+    const pests=[...new Set(vis.filter(s=>s.pest).map(s=>s.pest))];
+    const srcs=[...new Set(vis.map(s=>s.src))];
+    let sc=vis.reduce((t,s)=>t+score(s),0) + 12*Math.max(0,a.reports.length-1) + 10*Math.max(0,pests.length-1);
+    if(a.flags.includes('pastdue')) sc-=40;
+    const otherHsi=a.hsi.filter(h=>!isMine(h,a)), myHsi=a.hsi.filter(h=>isMine(h,a));
+    if(otherHsi.length) sc-=10;
+    const best=vis.filter(s=>s.tier).map(s=>s.tier).sort((x,y)=>TIER_RANK[x]-TIER_RANK[y])[0]||'watch';
+    out.push({...a, vis, pests, srcs, otherHsi, myHsi, esc:vis.some(s=>s.esc), multi:pests.length>1, tier:best, score:Math.round(sc), st});
+  }
+  out.sort((a,b)=>(b.score-a.score)||(b.last-a.last));
+  return {rows:out,hidden};
+}
+
+/* ======================================================================
+   SCRIPTS — from the HSI prospecting scripts doc, filled from the account
+   ====================================================================== */
+const DEFAULT_NUM='(475) 298-4469';   // Branch 984 line as listed on orkin.com/locations/branch-984 — type a direct number at the top to replace it
+const meName=r=>$('#myname').value.trim()||(r&&OWNERS.includes(r.owner)?r.owner:'[Your name]');   // blank box = the account's territory owner
+const meTitle=()=>$('#mytitle').value.trim()||'Home Service Inspector';
+
+/* email signature — uses the name and number typed at the top of the page */
+function signature(r){
+  const nm=meName(r), num=$('#mynum').value.trim()||DEFAULT_NUM;
+  return ['Best,',nm,meTitle(),'Orkin Pest Control — Branch 984 (Monroe, CT)',num?fmtPhone(cleanPhone(num))||num:''].filter(Boolean).join('\n');
+}
+const pestList=r=>{ const w=r.pests.filter(k=>k!=='other').map(k=>PEST_WORD[k]); return w.length?w.join(' and '):''; };
+function primarySrc(r){ return r.vis.slice().sort((x,y)=>score(y)-score(x))[0].src; }
+/* ---- inspections on file + links in scripts (added 11/15/2026) ---- */
+const fmtFull=n=>{ if(!n) return ''; const d=new Date(n*864e5); return `${d.getUTCMonth()+1}/${d.getUTCDate()}/${d.getUTCFullYear()}`; };
+const TODAY=()=>Math.floor(Date.now()/864e5);
+function inspOf(a){ const seen=new Set(); return a.insp.filter(x=>x.d&&!seen.has(x.d)&&seen.add(x.d)).sort((x,y)=>y.d-x.d); }
+function inspInfo(r){ const past=(r.insp||[]).filter(x=>x.d<=TODAY()), last=past[0]||null; return {last,recent:!!last&&TODAY()-last.d<=183}; }
+function inspLine(r){ const i=inspInfo(r); return i.last?`${i.last.ev} ${fmtFull(i.last.d)}${i.last.who?' by '+i.last.who:''}${i.recent?' (within the last 6 months)':' (more than 6 months ago)'}`:''; }
+function inspHTML(r){ const i=inspInfo(r);
+  if(i.recent) return `<p class="mine"><b>Inspected in the last 6 months:</b> ${esc(i.last.ev)} on ${fmtFull(i.last.d)}${i.last.who?' by '+esc(i.last.who):''} (${esc(i.last.src)}). Follow up on what was found instead of pitching a new inspection.</p>`;
+  if(i.last) return `<p class="sched"><b>Last inspection on file:</b> ${esc(i.last.ev)} on ${fmtFull(i.last.d)}${i.last.who?' by '+esc(i.last.who):''} — more than 6 months ago, so a new one is due.</p>`;
+  return `<p class="sched"><b>Inspection:</b> none in the reports loaded. They only cover the dates you exported, so ask the customer and check the account history.</p>`; }
+/* Up to 15% off any recommendation (added 11/15/2026) — untick "Up to 15% off" under Show to leave it out of the scripts.
+   2026 NED rate card: up to 5% is the inspector's call, 5.1%–10% needs the Branch Manager, 10.1%–15% needs the Region Manager or Region Sales Manager, and the attic and crawl/basement
+   tabs say discounts are only approved with a RAC purchase. */
+const discOn=()=>picked('opts').includes('disc');
+const DISC_NOTE='Up to 15% off any recommendation. 2026 Northeast Division rate card (confirm it is the one Branch 984 uses): up to 5% is your call, 5.1%–10% needs the Branch Manager, 10.1%–15% needs the Region Manager or Region Sales Manager, and the attic and crawl/basement tabs allow discounts only with a RAC purchase — get the OK before you quote it.';
+/* Orkin's own treatment page for each pest (from the list on orkin.com/pest-control, checked 11/15/2026) — these lead the links in texts and emails */
+const PEST_URL={mice:['Rodent control','https://www.orkin.com/pest-control/rodents'],rat:['Rodent control','https://www.orkin.com/pest-control/rodents'],roach:['Cockroach control','https://www.orkin.com/pest-control/cockroaches'],
+  ant:['Ant control','https://www.orkin.com/pest-control/ants'],termite:['Termite control','https://www.orkin.com/termite-control'],bedbug:['Bed bug treatment','https://www.orkin.com/pest-control/bed-bugs'],sting:['Stinging pest control','https://www.orkin.com/pest-control/stinging-pests']};
+function svcLinks(r){ const seen=new Set(), out=[];
+  for(const k of leadFirst(r)){ const u=PEST_URL[k]; if(u&&!seen.has(u[1])){ seen.add(u[1]); out.push(u); } }
+  for(const o of offers(r)){ if(o.ok!=='site'||!o.url||seen.has(o.url)) continue; seen.add(o.url); out.push([SVC_SHORT[o.k]||o.name,o.url]); if(out.length>=4) break; } return out.slice(0,4); }
+/* ---- scripts unique to each customer (11/15/2026) ----
+   facts(r) pulls what is specific to this account out of the reports: the town, the tech who was last out and the date,
+   how many visits the same problem has taken, the sale date, and whether it is a rental or a unit in a shared building.
+   pick() chooses between equally correct wordings from the account number, so the same customer always gets the same
+   wording but two customers rarely get the same one. Links lead with the page for this customer's main pest. */
+function pick(r,salt,arr){ let h=7; for(const c of String(r.id)+salt) h=(h*31+c.charCodeAt(0))>>>0; return arr[h%arr.length]; }
+function facts(r){
+  const lead=r.vis.slice().sort((x,y)=>score(y)-score(x))[0]||{}, t=(r.svc||[]).slice().sort((x,y)=>y.d-x.d)[0];
+  const city=tc(String(r.city||'').trim()), home=city?`your home in ${city}`:'your home';
+  const tech=t&&t.d?t.who.split(' ')[0]:'', when=tech?fmtDay(t.d):'';
+  const n=Math.max(0,...r.vis.filter(s=>s.pest&&(s.src==='sc'||s.src==='mu')).map(s=>s.n||0));
+  const p=ptOf(r), shared=p.why!=='guess'&&['apt','condo','unit','multi'].includes(p.k);
+  const ok=p.k==='condo'?"the association's approval":"the owner's or landlord's approval";
+  const place=shared?`Since your home is ${({apt:'an apartment',condo:'a condo',unit:'a unit in a shared building',multi:'in a multi-family building'})[p.k]}, I'll focus on your own space. Some of the work may need ${ok}, and I'm glad to speak with them for you.`
+    : p.why!=='guess'&&p.k==='town'?`Since it's a townhouse, I'll check the shared walls and the roofline too.`:'';
+  const occ=shared?'':r.occ&&r.occ.tenant?`Some of the work may need the owner's or landlord's approval, and I'm glad to speak with them for you.`
+    : r.occ&&r.occ.landlord?`I can also arrange access with your tenant, so you don't have to be there.`:'';
+  return {lead,home,tech,when,n,place,occ};
+}
+/* The up-to-15% offer, made specific to the account (11/15/2026): it names the services this customer is likely to need
+   and the problem it would solve, instead of a blanket "15% off". Wording only — the approval rules in DISC_NOTE still apply. */
+const SVC_SAY={termite:'termite protection',therm:'attic insulation',comfort:'a radiant barrier for the attic',remed:'an attic clean-out and new insulation',dryzone:'moisture control',
+  crawlins:'crawl space insulation',leaf:'gutter protection',shield:'a barrier along the foundation',rexcl:'sealing the entry points',wildlife:'wildlife removal',disinf:'disinfection',
+  repel:'yard repellents',carpant:'targeted pest treatment',bedbug:'targeted pest treatment',encase:'mattress encasements',sting:'nest removal',mosq:'yard pest service',tick:'yard pest service',pc:'a pest control plan'};
+function discSay(r,pests){
+  const names=[...new Set(offers(r).filter(o=>(o.ok==='site'||o.ok==='deck')&&SVC_SAY[o.k]).map(o=>SVC_SAY[o.k]))].slice(0,2);
+  const such=names.length?`, such as ${names.join(' or ')}`:'', one=names.length?` (${names[0]}, for example)`:'';
+  const who=r.vis.some(s=>s.src==='new')?'a new Orkin customer':'an Orkin customer', fix=pests?'the pest problem':'whatever I find';
+  return {phone:`There's also a real opportunity here. As ${who}, you can save up to 15% on anything I recommend from the inspection${such}. If something needs attention, this is the time to take care of ${fix} for less.`,
+    vm:`As ${who}, you can also save up to 15% on anything I recommend${such}.`,
+    text:`As ${who}, you can save up to 15% on anything I recommend${one}.`,
+    email:`There's also a real opportunity here. As ${who}, you can save up to 15% on anything I recommend from the inspection${such}. If something needs attention, this is the time to take care of ${fix} for less.`}; }
+function leadFirst(r){ return [...new Set([facts(r).lead.pest,...(r.pests||[])].filter(Boolean))]; }
+function scripts(r){
+  const s=scriptsBase(r), f=facts(r), i=inspInfo(r), L=svcLinks(r), hk=healthKeys(r), extra=[], mail=[], pests=pestList(r)?'pests':'';   // scripts say "pests", never the specific pest
+  if(i.recent){ const note=`I see we inspected your home on ${fmtFull(i.last.d)}, so I'll pick up from what we found then rather than start over.`; extra.push(note); mail.push(note); }
+  for(const x of [f.place,f.occ]) if(x){ extra.push(x); mail.push(x); }
+  if(discOn()){ const d=discSay(r,pests); extra.push(d.phone); s.vm+=' '+d.vm; s.text+=' '+d.text; mail.push(d.email); }
+  s.phone=[s.phone,...extra,s.ask].join(' ');                       // the scheduling question always comes last
+  s.email=[s.email,...mail,s.emailAsk].join('\n\n');
+  if(L.length){ s.text+=` Learn more: ${L[0][1]}`; s.email+=`\n\n${pests?"More about pest control and what I'd look at, from orkin.com":'More from orkin.com'}:\n`+L.map(([n,u])=>`• ${n}: ${u}`).join('\n'); }
+  if(hk.length){ s.text+=` CDC health information: ${HEALTH[hk[0]].links[0][1]}`; s.email+='\n\nHealth information from the CDC:\n'+hk.map(k=>`• ${HEALTH[k].say}\n  ${HEALTH[k].links.map(l=>l[0]+': '+l[1]).join('\n  ')}`).join('\n'); }
+  return s;
+}
+/* Script wording revised 11/15/2026 for grammar and a natural, conversational tone: complete sentences, no comma splices,
+   no slash shorthand, and the customer chooses the day and time. Each script has a body plus a closing question (ask / emailAsk);
+   scripts() puts the inspection note, the property note, the discount and the link offer between them. */
+function scriptsBase(r){
+  const me=meName(r), ttl=meTitle(), num=$('#mynum').value.trim()||DEFAULT_NUM;
+  const nm=firstName(r)||'there', pests=pestList(r)?'pests':'', issue=pests||'your recent service', forIssue=pests?` for ${pests}`:'';
+  const f=facts(r), lead=r.vis.filter(s=>s.pest).sort((x,y)=>score(y)-score(x))[0];
+  const area=lead?PEST_AREA[lead.pest]:'the attic and foundation';
+  const next=r.cm?.next?fmtDay(r.cm.next):'[date]';
+  const src=primarySrc(r);
+  const ask=pick(r,'ask',[`What day and time would suit you best? You choose, and I'll work around your schedule.`,
+    `Which day and time would be most convenient for you? It's entirely your call.`,
+    `When would be a good day and time for you? You pick, and I'll be there.`]);
+  const emailAsk=pick(r,'mail',[`You choose the day and time. Reply with whatever suits you, and I'll put it on the calendar.`,
+    `The day and time are up to you. Just reply with what works, or call or text me at ${num}.`,
+    `Pick whichever day and time is most convenient, reply here, and I'll take care of the rest.`]);
+  const textAsk=pick(r,'text',[`Reply with a day and time that suits you, or call me at ${num}.`,`You pick the day and time. Just reply here, or call me at ${num}.`,`Tell me which day and time works for you, or call me at ${num}.`]);
+  if(src==='new'){ const joined=r.cm?.sold?` I see you joined us on ${fmtDay(r.cm.sold)}.`:''; return {key:'New customer',
+    phone:`Hi ${nm}, this is ${me}, your ${ttl} with Orkin. Welcome aboard!${joined} I'm calling to set up your first inspection so we can start protecting ${f.home}.`, ask,
+    vm:`Hi ${nm}, this is ${me}, your ${ttl} with Orkin. Welcome aboard! I'm calling to set up the first inspection of ${f.home} at a day and time that suits you. You can reach me at ${num}, or I'll try you again soon.`,
+    text:`Hi ${nm}, this is ${me}, your ${ttl} with Orkin. Welcome aboard! I'd like to set up the first inspection of ${f.home}. ${textAsk}`,
+    subj:`${nm==='there'?'Let\'s':nm+', let\'s'} schedule your first Orkin inspection`,
+    email:`Hi ${nm},\n\nMy name is ${me}, and I'm your ${ttl} with Orkin. Welcome aboard!${joined} I'm writing to set up your first inspection, which is the first step in protecting ${f.home}.`, emailAsk}; }
+  if(src==='cc'){ const on=f.lead.src==='cc'&&f.lead.d?` on ${fmtDay(f.lead.d)}`:''; return {key:'Customer concern',
+    phone:`Hi ${nm}, this is ${me}, your ${ttl} with Orkin. I saw that you contacted us${on} about ${issue}, and I wanted to follow up with you myself. I'd like to come out to ${f.home} and inspect it thoroughly, paying particular attention to ${area}, so we can get this resolved properly.`, ask,
+    vm:`Hi ${nm}, this is ${me}, your ${ttl} with Orkin. I saw your note${on} about ${issue}, and I wanted to follow up with you myself. I'd like to come out, take a proper look, and get it resolved. Please call me back at ${num}. I want to make this right.`,
+    text:`Hi ${nm}, this is ${me}, your ${ttl} with Orkin. I saw your note${on} about ${issue}, and I'm sorry you're dealing with that. I'd like to come out and do a full inspection so we can fix it. ${textAsk}`,
+    subj:`Following up on your ${pests?'concern about '+pests:'recent concern'}`,
+    email:`Hi ${nm},\n\nMy name is ${me}, and I'm your ${ttl} with Orkin. I saw that you contacted us${on} about ${issue}, and I wanted to write to you myself. I'm sorry it's still going on. I'd like to come out to ${f.home} and do a complete inspection, paying particular attention to ${area}, so we can find the cause and resolve it properly.`, emailAsk}; }
+  if(src==='pcnotc') return {key:'Pest service, no termite',
+    phone:`Hi ${nm}, this is ${me}, your ${ttl} with Orkin. You're on our schedule for pest service at ${f.home} on ${next}. While I'm there, I'd also like to check for termite activity and look at the attic, gutters, and insulation, so we know the whole house is covered. I'll tell you exactly what I find.`,
+    ask:`If another day or time would suit you better, just say so and we'll move it.`,
+    vm:`Hi ${nm}, this is ${me}, your ${ttl} with Orkin, confirming your pest service on ${next}. While I'm there, I'll also check for termite activity and a few other risk areas. There's nothing you need to do; I just wanted you to know what to expect. If another day or time would suit you better, call me at ${num}.`,
+    text:`Hi ${nm}, this is ${me}, your ${ttl} with Orkin. A reminder that your pest service is on ${next}. I'll also check for termites and a few other things while I'm there. If another day or time would suit you better, just let me know.`,
+    subj:`Your pest service on ${next}: what to expect`,
+    email:`Hi ${nm},\n\nMy name is ${me}, and I'm your ${ttl} with Orkin. I'm confirming that your pest service at ${f.home} is scheduled for ${next}. While I'm there, I'll also look at a few other areas (termite activity, the attic, the gutters, and the insulation) so we can catch anything worth addressing before it becomes a bigger problem.\n\nThere's nothing you need to do. I'll walk you through whatever I find during the visit.`,
+    emailAsk:`If another day or time would suit you better, reply here and we'll move it.`};
+  const visit=f.tech?`your Service Pro, ${f.tech}, was out to ${f.home} on ${f.when}${forIssue}`:`we were out to ${f.home} recently${forIssue}`;
+  const again=f.n>1?` That makes ${f.n} visits for the same problem, so I'd like to find out where it's coming from.`:'';
+  return {key:'Service follow-up',
+    phone:`Hi ${nm}, this is ${me}, your ${ttl} with Orkin. I saw that ${visit}, and I wanted to make sure the problem is fully resolved.${again} I'd also like to offer you a full home inspection. It covers areas such as the attic and the foundation, so we can be sure nothing else is going on.`, ask,
+    vm:`Hi ${nm}, this is ${me}, your ${ttl} with Orkin, following up on ${f.tech?`the visit from your Service Pro, ${f.tech}, on ${f.when}`:'our recent service call'}${forIssue}. I'd like to set up a full inspection, at a day and time that suits you, to make sure everything is covered. Please call me back at ${num} when you have a moment.`,
+    text:`Hi ${nm}, this is ${me}, your ${ttl} with Orkin, following up on ${f.tech?`the visit from your Service Pro, ${f.tech}, on ${f.when}`:'your recent service'}${forIssue}. I'd like to set up a full inspection to make sure it's fully handled. ${textAsk}`,
+    subj:`Following up on ${f.tech?`our visit on ${f.when}`:'your recent service'}`,
+    email:`Hi ${nm},\n\nMy name is ${me}, and I'm your ${ttl} with Orkin. I'm following up because ${visit}.${again} To make sure everything has been fully addressed, I'd recommend a full home inspection. We'll check areas such as the attic and the foundation, which don't always come up during a standard visit.`, emailAsk};
+}
+
+/* ======================================================================
+   SERVICES TO OFFER — catalog from Devon Davis's Branch 311 training notebook (Orkin_HSI_Training_Notebook.pdf),
+   each checked against orkin.com / rollins.com (re-checked 11/13/2026).
+   ok:'site'   = listed on orkin.com for homes
+   ok:'comm'   = only found on Orkin's commercial pages — confirm with the branch before offering a homeowner
+   ok:'deck'   = in Orkin's residential sales deck (orkin-inspect-residential-complete.md) but not on orkin.com's home pages
+   ok:'branch' = in your notes but not found on orkin.com, rollins.com or the deck — confirm with the branch
+   deck = the Orkin Inspect residential module it comes from; guar = the guarantee as printed in the deck
+   claim = what you can safely say (matches the site). check = where your notes and the site differ.
+   ====================================================================== */
+const ROLLINS_AR='https://www.rollins.com/investors/financial-information/sec-filings/content/0001539497-26-000933/0001539497-26-000933.pdf';
+const SERVICES={
+  termite:{name:'Termite protection (Sentricon bait · Termidor liquid · OrkinFoam)',ok:'site',
+    url:'https://www.orkin.com/termite-control',rollins:ROLLINS_AR,deck:'Module 11 — Termite',notes:'Notebook PDF: Sales — Termite offers; Termite technical — Treatment specs',
+    claim:'Connecticut is in Termite Infestation Probability Zone 2, rated "moderate to heavy" (orkin.com), and the eastern subterranean termite is the one that damages homes here. Termites get in through cracks as thin as a business card (1/32"), and most homeowners insurance won\'t cover the damage. Custom plan: Sentricon stations about every 8–10 ft (always baited, colony elimination, 1–2 checks a year), Termidor liquid around the foundation, and OrkinFoam for voids and under slabs.',
+    check:'Use the product names (Sentricon, Termidor, OrkinFoam) with customers, not the BU · PP · X1 codes.',
+    guar:'30-day money-back: refund of the initial charge and prepaid renewals.'},
+  therm:{name:'OrkinTherm® attic insulation (T.A.P.)',ok:'site',
+    url:'https://www.orkin.com/home-services/attic-insulation',rollins:ROLLINS_AR,deck:'Module 9 — OrkinTherm',notes:'Notebook PDF: Sales — Attic & insulation; OrkinTherm sales process',
+    claim:'Recycled cellulose treated with boric acid, which kills roaches, ants, silverfish, crickets, earwigs and more — insects can\'t build resistance and it doesn\'t off-gas. Poor attic insulation can account for up to 28% of lost heat. DOE today recommends R-60 for an uninsulated Connecticut attic, or R-49 to top up 3–4 inches. Add a Safety Walk (about 100 sq ft, 30–60 min) or an 8×8 storage platform.',
+    check:'Orkin\'s deck says up to 30% utility savings and 87% recycled; orkin.com says 85%. Use "up to" with any savings figure. The deck still lists a tax credit — the federal 25C credit ended for installs after 12/31/2025, so don\'t promise one.',
+    guar:'30-day money-back: refund of the initial charge and prepaid renewals.'},
+  comfort:{name:'Orkin ComfortZone® radiant barrier (attic or garage)',ok:'site',
+    url:'https://www.orkin.com/home-services/attic-insulation',deck:'Module 4 — ComfortZone',notes:'Notebook PDF: Sales — Ancillary services; Attic & insulation',
+    claim:'Perforated aluminum barrier that blocks up to 97% of radiant heat, isn\'t affected by humidity, doesn\'t block vents, and is easy to remove for inspection. Lowers the HVAC workload and reclaims attic or garage storage. Only 20% of homes built before 1980 are well insulated.',
+    check:'Deck says "save as much as 35%" on energy costs, with an asterisk — say "up to" and don\'t promise a number.',
+    guar:'30-day money-back: refund of the initial charge and prepaid renewals.'},
+  remed:{name:'Attic insulation removal + sanitize, then re-insulate',ok:'deck',
+    url:'https://www.orkin.com/home-services/attic-insulation',deck:'Module 9 — Removal of Attic Insulation; Module 12 — Disinfection',notes:'Notebook PDF: Sales — Attic & insulation',
+    claim:'Remove insulation that has droppings, odor, insects, animal damage or low spots. Then disinfect (sanitizer, disinfectant, mildewstat, virucide), seal entry points, and install OrkinTherm.',
+    check:'Not its own service on orkin.com, but it is in Orkin\'s residential deck — get the price from the branch rate card.',
+    guar:'30-day money-back (OrkinTherm).'},
+  dryzone:{name:'Orkin DryZone® crawlspace/basement moisture control',ok:'site',
+    url:'https://www.orkin.com/home-services/moisture-control',rollins:ROLLINS_AR,deck:'Module 5 — DryZone',notes:'Notebook PDF: Sales — Ancillary services; Termite technical — Conducive conditions',
+    claim:'7-step install: clean out, seal vents, wall and floor poly, dehumidifier/sump options, moisture sensor, quality audit. Stops wood decay, musty odors, buckled floors and the damp conditions termites and pests need. Orkin says it can save more than 15% on the annual energy bill.',
+    check:'The 15% figure is Orkin\'s own claim (deck), not an independent study — say "Orkin says up to".',
+    guar:'1 year of re-treatment for wood decay; exclusive annual renewal right for 5 years (payments must be current).'},
+  crawlins:{name:'Crawl space insulation (poly-encapsulated R-19)',ok:'deck',
+    url:'https://www.orkin.com/home-services/attic-insulation',deck:'Module 9 — Crawl Space',notes:'',
+    claim:'Poly-wrapped, formaldehyde-free R-19 batts keep moisture off the insulation, lower energy bills and improve indoor air. Fallen or wet batts are the sign. DOE today recommends R-30 for an uninsulated floor in Zone 5, which covers Connecticut.',
+    check:'Not listed on orkin.com as its own service — confirm the branch installs it.',
+    guar:'30-day money-back (OrkinTherm).'},
+  leaf:{name:'Orkin Leaf Stopper® gutter protection',ok:'site',
+    url:'https://www.orkin.com/home-services/gutter-cover-protection',deck:'Module 7 — Leaf Stopper',notes:'Notebook PDF: Sales — Ancillary services',
+    claim:'100% recycled anodized aluminum with stainless mesh, fits all roof types, not visible from the street. Ends gutter cleaning and stops the wet debris where mosquitoes breed and carpenter ants, bees and wasps nest. Install: full clean-out, then 6-ft sections end cap to end cap.',
+    check:'The deck lists both a 25-year no-clog warranty and a 20-year limited parts warranty (transferable once) — confirm which applies before you quote it.',
+    guar:'30-day money-back.'},
+  shield:{name:'OrkinShield rodent & wildlife barrier',ok:'site',
+    url:'https://www.orkin.com/home-services/orkinshield-wildlife-rodent-prevention',rollins:ROLLINS_AR,deck:'Module 12 — OrkinShield',notes:'Notebook PDF: Sales — Ancillary services; Pest ID — Rodents',
+    claim:'Metal strip that closes the gap between the bottom of the siding and the foundation (brick, hollow block or solid pour), plus the builder\'s gap at the gutter line. Keeps out rats, mice, snakes and birds.',
+    check:'Look for the gap at the siding base before you offer it — nesting debris in that gap is your proof.',
+    guar:'Off-schedule return visits and 30-day money-back.'},
+  rexcl:{name:'Exclusion (door sweeps, Xcluder fill, sealing gaps)',ok:'site',
+    url:'https://www.orkin.com/pest-control/rodents',deck:'Module 6 — Exclusion',notes:'Notebook PDF: Pest ID — Rodents',
+    claim:'A mouse fits through a dime-sized hole and a roach through a pinhole. We seal cracks with weather-resistant caulk, pack gaps with stainless/Xcluder fill (won\'t rust, safe on pipes up to 270°F), and install door sweeps and astragal seals.',check:'',
+    guar:'30-day money-back: refund of the initial charge if not resolved within 30 days of a written request.'},
+  wildlife:{name:'Wildlife management (exclusion, removal, repellents)',ok:'site',
+    url:'https://www.orkin.com/home-services/wildlife-management',rollins:ROLLINS_AR,deck:'Module 12 — Wildlife',notes:'Notebook PDF: Pest ID — Occasional & overwintering pests',
+    claim:'Inspect for entry points (ridge and roof vents, chimney, soffits, dryer vent, builder\'s gap), seal them, apply EPA-approved repellents, and remove animals per state rules. Squirrels, raccoons, bats, birds, opossums, skunks, woodchucks and more.',
+    check:'orkin.com says wildlife service is offered "in select areas" — confirm Branch 984 offers it.',
+    guar:'Returning targeted animals are captured, removed or re-excluded at no extra charge during the agreement.'},
+  disinf:{name:'Disinfection after rodent or wildlife removal',ok:'deck',url:'',deck:'Module 12 — After We Remove: Disinfection',notes:'',
+    claim:'After the animals are out, we disinfect the invaded area: sanitizer (kills 99.99% of germs), fungicidal disinfectant, mildewstat, and a virucide.',
+    check:'Pair with removal or exclusion — confirm price with the branch.',guar:''},
+  repel:{name:'Wildlife repellents (deer, rabbit, mole)',ok:'deck',url:'',deck:'Module 12 — Repellents',notes:'',
+    claim:'Scent-based repellents placed by species — deer around gardens and trees, rabbits along flower beds, moles broadcast over the lawn. Biodegradable, water-resistant, and approved for use around kids and pets.',
+    check:'Not on orkin.com — confirm the branch offers it.',guar:''},
+  carpant:{name:'Carpenter ant service (Perimeter Defense System™)',ok:'deck',
+    url:'https://www.orkin.com/pest-control/carpenter-ants',deck:'Module 3 — Carpenter Ants',notes:'Notebook PDF: Pest ID — Ants',
+    claim:'Carpenter ants tunnel in wood and can cost more than termites; for every one you see there can be thousands in the walls. Inspect and attack, block and bait (eaves, attic, decks, plumbing, wall voids), then ongoing perimeter treatments.',
+    check:'',guar:'30-day money-back, free return visits between treatments.'},
+  bedbug:{name:'Bed bug treatment (OrkinHeat™ or conventional)',ok:'site',
+    url:'https://www.orkin.com/pest-control/bed-bugs',deck:'Module 2 — Bed Bugs',notes:'Notebook PDF: Sales — One-time jobs; Pest ID — Bed bugs',
+    claim:'70% hide in the bed and 23% within about 5 ft of it. OrkinHeat raises the home to 125°F (propane) or 140°F (electric) in about a day and kills every stage, eggs included. Conventional: inspect, vacuum, residual and dust treatments, then follow-ups. Canine detection is about 80% accurate.',
+    check:'Give the customer the heat-prep checklist (pets, plants, candles, aerosols, vinyl, meds out or in the fridge). Expect 3–4 rounds for conventional; CDC reports pyrethroid-resistant bed bugs.',
+    guar:'Effective for at least 30 days — free re-treatment if they return within 30 days.'},
+  encase:{name:'Mattress, box spring & pillow encasements',ok:'deck',
+    url:'https://www.orkin.com/pests/bed-bugs/bedbugs-in-mattress-covers',deck:'Module 2 — Encasements',notes:'Notebook PDF: Sales — Ancillary services',
+    claim:'Zip-N-Click® closure and MicronOne® fabric stop bed bugs from spreading in or out, and block dust mites, pet dander and pollen. Fits any mattress, box spring or pillow; sofa and recliner sizes too.',
+    check:'They trap bed bugs, they don\'t kill them — sell them with treatment.',guar:''},
+  sting:{name:'Stinging insect service (wasps, hornets, nests)',ok:'site',
+    url:'https://www.orkin.com/pest-control/stinging-pests',notes:'Notebook PDF: Pest ID — Stinging insects',
+    claim:'Targeted treatment and nest removal; honey bees get relocated, not killed. Regular service also removes accessible wasp nests and spiderwebs.',check:'',guar:'30-day money-back.'},
+  mosq:{name:'Seasonal mosquito service',ok:'site',
+    url:'https://www.orkin.com/pest-control/mosquitoes',deck:'Module 8 — Mosquito',notes:'Notebook PDF: Sales — Seasons & service frequency',
+    claim:'Inspect for breeding sites (birdbaths, plant trays, buckets, dirty gutters, poor drainage), treat resting sites, and use microbial larvicide so eggs don\'t hatch. Some species carry West Nile virus.',
+    check:'Confirm the mosquito season dates for Branch 984 and visit frequency. Sell it now for a spring start.',
+    guar:'Orkin keeps working until you\'re satisfied; partial refund if the problem isn\'t solved.'},
+  eclipse:{name:'Orkin Eclipse™ mosquito stations',ok:'deck',
+    url:'https://www.orkin.com/commercial/pest-services/mosquito-control',deck:'Module 8 — Orkin Eclipse',notes:'Notebook PDF: Sales — Ancillary services',
+    claim:'Natural ingredients attract Aedes mosquitoes; they carry the larvicide back to other breeding sites, so control reaches beyond the station. Recycled polypropylene station.',
+    check:'In Orkin\'s residential mosquito deck, but only on the commercial pages of orkin.com — confirm Branch 984 sells it to homes.',guar:''},
+  tick:{name:'Tick treatment',ok:'site',url:'https://www.orkin.com/pest-control/ticks',notes:'',
+    claim:'Targeted yard treatment where ticks rest — pairs well with mosquito service. Orkin has worked with the CDC on tick studies, including the Northeast Tick Project.',check:'',guar:''},
+  pc:{name:'Recurring pest control (quarterly / every other month)',ok:'site',
+    url:'https://www.orkin.com/pest-control',deck:'Module 10 — Pest Control',notes:'Notebook PDF: Sales — Seasons & service frequency',
+    claim:'A.I.M. — Assess, Implement, Monitor. Every visit: investigate, treat the perimeter, seal gaps, place monitors in kitchens, baths, utility rooms and garages, report, and follow up between visits. Service follows the six pest seasons.',
+    check:'Notebook: first payment in full; pest control can\'t go on RAC financing.',
+    guar:'30-day money-back, free return visits between treatments, and a refund of the last payment if Orkin can\'t solve it.'},
+  actizyme:{name:'Orkin Actizyme® drain cleaner',ok:'comm',
+    url:'https://www.orkin.com/commercial/services/drain-cleaner',notes:'Notebook PDF: Sales — Ancillary services',
+    claim:'Enzyme cleaner that breaks down drain buildup where drain flies and roaches breed.',
+    check:'Commercial only on orkin.com and not in the residential deck — confirm before offering a homeowner.',guar:''},
+  ovo:{name:'OvoControl® bird program',ok:'branch',url:'',notes:'Notebook PDF: Sales — Ancillary services',
+    claim:'Non-hazardous bird-population control.',
+    check:'Not on orkin.com, rollins.com or in the residential deck. For birds at a home, offer OrkinShield or Wildlife management instead.',guar:''}
+};
+/* ======================================================================
+   OBJECTIONS & LIFE AFTER — per service: what customers say, how to answer,
+   and what life looks like once the problem is gone. Money answers use only
+   what Orkin offers per the notebook and the Orkin Inspect deck: RAC financing
+   (no payment until the job is done, monthly installments or 90-day deferral —
+   not for pest control), bundling, and the 30-day money-back guarantee.
+   ====================================================================== */
+const OBJ_COMMON={
+  unsure:['"I\'m not sure / I need to think about it."','Fair — what part are you unsure about: the problem, the fix, or the price? (Then answer that one thing.) Nothing gets worse by having the full picture, and it\'s backed by Orkin\'s 30-day money-back guarantee.'],
+  money:['"It\'s too expensive / money\'s tight right now."','Compare it to the cost of the damage or the repeat treatments it prevents. Ask if spreading it out helps — RAC financing means no payment until the job is done, then monthly installments or a 90-day deferral (pest control itself can\'t go on RAC). We can also start with the most urgent area first.'],
+  spouse:['"I have to talk to my spouse / the owner."','Of course — when are you both home? I can walk through it with both of you, or leave the photos and the plan so they see exactly what I saw.'],
+  diy:['"I\'ll just handle it myself."','Store products treat what you can see; the problem is in what you can\'t — voids, entry points, nests. Our work is backed by a guarantee and return visits; a spray can isn\'t.']
+};
+const OBJ_TENANT=['"I rent — it\'s not my house."','You\'re the one living with it, so you\'re the best person to tell the owner. Let me get the landlord\'s name and number — I\'ll explain the issue and the fix, and send you a copy of the findings.'];
+const SVC_OBJ={
+  termite:{obj:[['"I\'ve never seen termites."','Most people don\'t — workers stay inside the wood and mud tubes. By the time you see swarmers or damage, the colony has been feeding for years. Connecticut is rated "moderate to heavy" for termites, and most homeowners insurance won\'t cover the damage.'],
+                ['"The house is brick/concrete."','The structure is, but the sill plate, framing and floors are wood — termites come up through cracks as thin as a business card.']],
+    after:'The house is protected every day of the year: Sentricon stations stay baited, the foundation has a treated zone, and you get yearly inspections and a report. If you ever sell, you can hand the buyer a termite protection record instead of a surprise.'},
+  therm:{obj:[['"My attic already has insulation."','Let\'s look at the depth and condition — droppings, matted or wet spots, and low areas cut performance. DOE recommends R-60 for a Connecticut attic; many have far less. OrkinTherm adds on top and kills insects that get into it.'],
+              ['"Will it really lower my bills?"','Poor attic insulation can account for up to 28% of lost heat. Savings depend on the house, so I won\'t promise a number — but the furnace and AC won\'t run as hard.']],
+    after:'Rooms upstairs stay closer to the thermostat, the heat and AC cycle less, outside noise drops, and roaches, ants and silverfish that reach the attic die in the insulation instead of moving into the house.'},
+  comfort:{obj:[['"What does it do that insulation doesn\'t?"','Insulation slows heat; the radiant barrier reflects it — up to 97% of radiant heat — and humidity doesn\'t weaken it.']],
+    after:'A cooler attic and garage in summer, less strain on the HVAC, and usable storage space that doesn\'t bake your belongings.'},
+  remed:{obj:[['"Can\'t you just add insulation on top?"','Not over droppings and nesting — the smell and pheromones keep drawing rodents back, and it\'s a health risk (CDC: hantavirus from droppings). It has to come out and be disinfected first.']],
+    after:'A clean, disinfected attic with fresh insulation and sealed entry points — no droppings, no odor, and no scratching overhead at night.'},
+  dryzone:{obj:[['"It\'s just a little damp down there."','Damp is where it starts: wood decay, musty air in the house, buckled floors, and the conditions termites and pests need.']],
+    after:'A dry, sealed crawlspace or basement: no musty smell coming up, warmer floors in winter, pipes protected from freezing, and wood that lasts.'},
+  crawlins:{obj:[['"Nobody goes in the crawl space."','But the floors you walk on sit right above it — fallen or wet insulation means cold floors and moisture.']],
+    after:'Warmer floors, lower energy bills, and insulation that stays dry and in place.'},
+  leaf:{obj:[['"I clean my gutters myself."','Leaf Stopper ends the ladder trips and the wet debris where mosquitoes breed and wasps nest — and it handles any rainfall.']],
+    after:'No more gutter cleaning, no overflow against the foundation, and fewer wasps, ants and mosquitoes around the roofline.'},
+  shield:{obj:[['"We already put out traps."','Traps catch the mice already inside; the gap between the siding and the foundation keeps letting new ones in.']],
+    after:'The main highway into the house is closed — fewer rodents, snakes and birds getting in, and no more nesting debris in the siding gap.'},
+  rexcl:{obj:[['"Can\'t you just keep trapping?"','Trapping without sealing means paying for the same mice every season. A mouse needs a hole the size of a dime — we close them.']],
+    after:'Quiet walls and ceilings, no droppings in the cabinets, and no more resetting traps.'},
+  wildlife:{obj:[['"It\'ll leave on its own."','Animals that find a warm attic stay and breed — and they chew wires and contaminate insulation while they\'re there.']],
+    after:'The animals are out, the openings are sealed, and if they come back during the agreement we remove or re-exclude them at no charge.'},
+  disinf:{obj:[['"Do we really need that?"','Droppings and urine carry disease and odor; disinfecting is what makes the space safe again.']],
+    after:'The area is sanitized and odor-free, and safe to store things in again.'},
+  repel:{obj:[['"Fences haven\'t worked."','Repellents work by scent the animals avoid — no harsh chemicals, safe around kids and pets.']],
+    after:'Gardens and flower beds that make it through the season.'},
+  carpant:{obj:[['"They\'re just ants."','Carpenter ants hollow out wood and can cost more than termites. For every one you see there can be thousands in the walls.']],
+    after:'The colony is gone, entry points are blocked, and ongoing perimeter service keeps new ones out.'},
+  bedbug:{obj:[['"I\'ll throw out the mattress."','70% are in the bed, but 23% are within 5 feet of it — a new mattress gets reinfested. Heat reaches every stage, eggs included.']],
+    after:'Sleeping through the night again without bites or worry — with a 30-day re-treat guarantee.'},
+  encase:{obj:[['"Isn\'t the treatment enough?"','Encasements trap anything left in the mattress and protect it from now on — plus dust mites and allergens.']],
+    after:'A protected bed that\'s easy to inspect, and a mattress you don\'t have to replace.'},
+  sting:{obj:[['"I\'ll knock the nest down myself."','That\'s how people get stung — and for anyone allergic, a sting can be an emergency (CDC). We treat and remove it safely.']],
+    after:'Doors, decks and play areas you can use again without worrying about stings.'},
+  mosq:{obj:[['"Mosquitoes are just part of summer."','They don\'t have to be — we treat where they rest and breed. Some carry West Nile, and adults 65+ are most at risk (CDC).']],
+    after:'Evenings outside on the deck or in the yard without getting eaten alive.'},
+  eclipse:{obj:[['"Do the stations really work?"','Mosquitoes carry the larvicide back to other breeding sites, so control reaches beyond the station.']],
+    after:'Fewer mosquitoes breeding around the yard all season.'},
+  tick:{obj:[['"We don\'t go in the woods."','Many people with Lyme pick up the tick in their own yard (CDC).']],
+    after:'Kids and pets can play in the yard with less tick risk.'},
+  pc:{obj:[['"I only have a problem once in a while."','That\'s what the plan is for — scheduled visits through the six pest seasons, and free return visits if anything shows up in between.'],
+           ['"Why can\'t I finance it?"','Recurring pest control is billed per service, not financed — the first payment is collected in full, then it\'s spread across the year.']],
+    after:'You stop thinking about pests: visits happen on schedule, you get a report each time, and if something shows up between visits we come back free.'},
+  actizyme:{obj:[],after:'Clear drains with no flies breeding in the buildup.'},
+  ovo:{obj:[],after:'Fewer birds nesting and roosting around the house.'}
+};
+function objHTML(k,r){
+  const so=SVC_OBJ[k]; if(!so) return '';
+  const list=[...(r&&r.occ&&(r.occ.tenant||r.occ.landlord)?[OBJ_TENANT]:[]),...so.obj,
+    OBJ_COMMON.unsure,...(k==='pc'?[]:[OBJ_COMMON.money]),OBJ_COMMON.spouse,...(['rexcl','sting','bedbug','pc','termite'].includes(k)?[OBJ_COMMON.diy]:[])];
+  return `<details class="objx"><summary>Objections &amp; life after</summary>
+    ${list.map(([q,a])=>`<p class="oq">${esc(q)}</p><p class="oa">${esc(a)}</p>`).join('')}
+    ${so.after?`<p class="after"><b>Life after:</b> ${esc(so.after)}</p>`:''}</details>`;
+}
+/* ======================================================================
+   CDC HEALTH POINTS — added to the script for the pests in the customer's concern.
+   Every line is what the CDC page says, in plain words. Ants and termites have no
+   CDC disease page, so they get none. Checked 11/12/2026.
+   ====================================================================== */
+const HEALTH={
+  mice:{say:"The CDC says mice and rats can spread diseases like hantavirus and salmonella through their urine, droppings and saliva. It recommends keeping them out of the house and cleaning droppings the safe way — spray with disinfectant first, never sweep or vacuum them.",
+    risk:'Pregnant women, children 5 and under, and anyone with a weakened immune system',
+    links:[['CDC: Hantavirus prevention & safe cleanup','https://www.cdc.gov/hantavirus/prevention/index.html'],
+           ['CDC: Diseases spread by rodents','https://www.cdc.gov/healthy-pets/rodent-control/index.html'],
+           ['CDC: House-mouse virus (LCMV) and pregnancy','https://stacks.cdc.gov/view/cdc/44478/cdc_44478_DS1.pdf']]},
+  rat:{say:"The CDC lists rats among the animals that spread leptospirosis through their urine, and rat-bite fever is on its list of diseases spread by rodents. Keeping rats out and cleaning up safely is the protection.",
+    risk:'Children, older adults, and anyone with a weakened immune system or open cuts',
+    links:[['CDC: About leptospirosis','https://www.cdc.gov/leptospirosis/about/index.html'],
+           ['CDC: Diseases spread by rodents','https://www.cdc.gov/healthy-pets/rodent-control/index.html']]},
+  roach:{say:"The CDC lists cockroach body parts and droppings as asthma triggers in the home, and cockroach allergens may increase a child's risk of developing asthma.",
+    risk:'Children, and anyone in the home with asthma or allergies',
+    links:[['CDC: Home asthma-trigger checklist','https://www.cdc.gov/asthma/media/pdfs/2024/06/home_assess_checklist_p.pdf'],
+           ['CDC/ATSDR: Environmental triggers of asthma','https://archive.cdc.gov/www_atsdr_cdc_gov/csem/asthma/environmental_triggers_of_asthma.html']]},
+  bedbug:{say:"The CDC says bed bugs aren't known to spread disease — but the bites cause itching and lost sleep, scratching can lead to a skin infection, and some people have allergic reactions.",
+    risk:'Anyone who reacts badly to bites, and anyone losing sleep over it',
+    links:[['CDC: About bed bugs','https://www.cdc.gov/bed-bugs/about/index.html']]},
+  sting:{say:"The CDC says most stings just hurt, but someone allergic to the venom can have anaphylaxis — a life-threatening reaction that needs emergency care. Nests near doors, eaves and play areas are worth removing.",
+    risk:'Anyone with a sting allergy, and kids who play near the nest',
+    links:[['CDC/NIOSH: Bees, wasps and hornets','https://www.cdc.gov/niosh/outdoor-workers/about/insects-and-scorpions.html']]},
+  mosq:{say:"The CDC says the risk of severe West Nile illness goes up with age — people 65 and older are three times as likely to get the neurologic form — and is higher for people with conditions like diabetes, cancer, high blood pressure or kidney disease.",
+    risk:'Adults 65+, and people with chronic conditions or weakened immune systems',
+    links:[['CDC: West Nile — symptoms & who is at risk','https://www.cdc.gov/west-nile-virus/signs-symptoms/index.html']]},
+  tick:{say:"The CDC says many people who get Lyme disease pick up the tick in their own yard or neighborhood, and recommends keeping grass mowed, clearing leaf litter and brush, and a wood-chip or gravel barrier at the woods' edge.",
+    risk:'Kids who play outside, gardeners, and families with pets that go outdoors',
+    links:[['CDC: Preventing Lyme disease','https://www.cdc.gov/lyme/prevention/index.html']]}
+};
+function healthKeys(r){
+  const ks=new Set((r.pests||[]).filter(k=>HEALTH[k]));
+  const txt=(r.notes||[]).map(n=>n.t).join(' ').toUpperCase();
+  if(/MOSQUITO/.test(txt)) ks.add('mosq');
+  if(/\bTICKS?\b/.test(txt)) ks.add('tick');
+  if(r.rat && ks.has('mice')) ks.add('rat');
+  return [...ks];
+}
+const healthText=r=>healthKeys(r).map(k=>`${HEALTH[k].say} (${HEALTH[k].links[0][1]})`).join(' ');
+const healthLinks=r=>healthKeys(r).map(k=>HEALTH[k].links[0][1]).join(' ; ');
+function healthHTML(r){
+  const ks=healthKeys(r); if(!ks.length) return '';
+  return `<div class="script health"><b>Health point — CDC</b>${ks.map(k=>`
+    <p>${esc(HEALTH[k].say)}</p>
+    <p class="risk">Most at risk: ${esc(HEALTH[k].risk)}. Ask who lives in the home before you bring it up.</p>
+    <p class="hl">${HEALTH[k].links.map(([t,u])=>`<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}</p>`).join('')}</div>`;
+}
+/* full mailing address: street, town, CT ZIP (ZIP comes from Customer Concerns or Cross Marketing) */
+const zip5=z=>{ const d=String(z??'').replace(/\D/g,''); return d.length>=5?d.slice(0,5):d.length===4?'0'+d:''; };
+const fullAddr=r=>{ const st=tc(String(r.addr||'').replace(/\s+/g,' ').trim()), city=tc(String(r.city||'').trim()), z=zip5(r.zip);
+  const tail=[city,['CT',z].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  return st?[st,tail].filter(Boolean).join(', '):''; };
+/* ======================================================================
+   QUICK VIEW — staff-facing, one tight block per account for fast info
+   gathering: who, where, how to reach them, what's going on, who services
+   them, what to offer. Same filters and ranking as the cards.
+   ====================================================================== */
+let VIEW='cards';
+try{ VIEW=localStorage.getItem('pt984-view')||'cards'; }catch(e){}
+const SVC_SHORT={termite:'Termite',therm:'OrkinTherm',comfort:'ComfortZone',crawlins:'Crawl insulation',disinf:'Disinfection',repel:'Repellents',carpant:'Carpenter ants',remed:'Attic remediation',dryzone:'DryZone',leaf:'Leaf Stopper',shield:'OrkinShield',rexcl:'Exclusion',wildlife:'Wildlife',bedbug:'Bed bug',encase:'Encasements',sting:'Stinging',mosq:'Mosquito',eclipse:'Eclipse',tick:'Tick',pc:'Pest control',actizyme:'Actizyme',ovo:'OvoControl'};
+const FLAG_SHORT={pastdue:'Past due',cancel:'Wants to cancel',upset:'Unhappy',sensitive:'Read notes first'};
+function quickHTML(rows,out){
+  if(!rows.length) return '<p class="empty">Nothing matches those filters.</p>';
+  return `<div class="qhead"><span>${rows.length} accounts · tap a name for the full card</span></div>`+rows.map((r,i)=>{
+    const ph=r.phone, st=r.st, of=offers(r).slice(0,4).map(o=>SVC_SHORT[o.k]||o.name), hk=healthKeys(r);
+    const flags=[...r.flags.map(f=>FLAG_SHORT[f]),...(r.otherHsi.length?['Other HSI']:[]),...(r.myHsi.length?['You visited']:[]),...(inspInfo(r).recent?['Inspected '+fmtDay(inspInfo(r).last.d)]:[])];
+    const next=r.cm?.next?`${r.cm.nextEv||'Service'} ${fmtDay(r.cm.next)}`:'';
+    return `<div class="q ${r.esc?'escalating':r.tier}${st==='booked'||st==='no'?' done':''}" data-id="${esc(r.id)}">
+      <div class="q1"><b class="qn">#${i+1}</b><a href="#" class="qname" data-open="${esc(r.id)}">${esc(r.name||r.billing||'—')}</a>${occLabel(r.occ)?`<span class="occ${r.occ.tenant?'':' ll'}">${esc(occLabel(r.occ))}</span>`:''}
+        <span class="qown">${esc(r.owner==='?'?'Owner ?':r.owner)}</span>${st?`<span class="qst">${esc(ST_NAME[st])}</span>`:''}</div>
+      <div class="q2">${esc(fullAddr(r)||'No address in reports')}${ph?` · <a href="tel:${ph}">${esc(fmtPhone(ph))}</a>`:''}</div>
+      <div class="q3">${ptLabel(r)?`<span class="qc src">${esc(ptLabel(r))}</span>`:''}${r.vis.map(s=>`<span class="qc ${s.pest?(s.esc?'esc':s.tier):'src'}">${esc(sigLabel(s))}</span>`).join('')}
+        ${flags.map(f=>`<span class="qc flag">${esc(f)}</span>`).join('')}</div>
+      <div class="q4">${[r.pro?`<b>Service Pro</b> ${esc(proLine(r.pro))}`:'',next?`<b>Next</b> ${esc(next)}`:'',
+        !out&&r.products?.length?`<b>Products</b> ${esc(r.products.slice(0,3).map(x=>x.n).join(', '))}${r.prodMatch==='both'?' ✓':r.prodMatch==='id'?'':' (check match)'}`:'',!out&&of.length?`<b>Offer</b> ${esc(of.join(', '))}`:'',hk.length?`<b>CDC</b> ${esc(hk.map(k=>({mice:'rodent',rat:'rat',roach:'asthma',bedbug:'bites',sting:'allergy',mosq:'West Nile',tick:'Lyme'}[k])).join(', '))}`:''].filter(Boolean).join(' · ')}</div>
+      ${out?`${of.length?`<div class="q4"><b>Offer</b> ${esc(of.join(', '))}</div>`:''}${productsHTML(r).replace('<details class="prod','<details open class="prod')}`:''}
+    </div>`;}).join('');
+}
+function setView(v){ VIEW=v; try{ localStorage.setItem('pt984-view',v); }catch(e){}
+  document.querySelectorAll('#view input').forEach(i=>i.checked=i.value===v); if(ALL.length) draw(); }
+const OK_TEXT={site:'Verified on orkin.com',deck:'In Orkin residential deck',comm:'Commercial only on orkin.com — confirm with branch',branch:'Not on orkin.com — confirm with branch'};
+
+/* what each account could use, from its pests, notes and program */
+function offers(r){
+  const out=new Map(), add=(k,why)=>{ if(!out.has(k)) out.set(k,why); };
+  const txt=(r.notes||[]).map(n=>n.t).join(' ').toUpperCase();
+  const pests=new Set(r.pests&&r.pests.length?r.pests:r.sig.filter(s=>s.pest).map(s=>s.pest));
+  const prog=String(r.prog||'').toUpperCase(), cat=r.cm?.cat||'';
+  const hasPC=cat==='pc'||/PEST|QUARTER|BI-?MONTH|EVERY OTHER|PC\b/.test(prog);
+  const hasTC=r.tcMu||cat==='tc'||/TERMITE|\bTC\b|SENTRICON|BAIT/.test(prog);
+  const attic=/ATTIC|CEILING|INSULATION|SCRATCH|NOISE|IN (THE|MY) WALL/.test(txt);
+  const wet=/MOIST|DAMP|LEAK|WATER|CRAWL\s*SPACE|BASEMENT|HUMID|MUSTY|MOLD/.test(txt);
+  const gutter=/GUTTER|DOWNSPOUT/.test(txt);
+  if(pests.has('mice')||pests.has('rat')){
+    add('rexcl', r.sig.some(s=>s.src==='sc'&&(s.pest==='mice'||s.pest==='rat')) ? 'Rodent callbacks mean they are still getting in — seal the entry points.' : 'Rodent activity on the account — close the gaps over ¼ inch.');
+    add('shield','Rodents usually come in where the siding meets the foundation — check for that gap.');
+    add(attic?'remed':'therm', attic ? 'Notes mention the attic/walls — droppings and nesting in old insulation keep drawing mice back.' : 'Rodents nest in attic insulation — check its depth and condition while you are up there.');
+    if(attic){ add('therm','Re-insulate after the clean-out.'); add('disinf','Droppings in the attic — disinfect after the clean-out.'); }
+  }
+  if(/DEER\b|RABBITS?|\bMOLES?\b|VOLES?/.test(txt)) add('repel','Deer, rabbits or moles in the notes — repellents protect the yard and beds.');
+  if(/SQUIRREL|RACCOON|BATS?\b|BIRDS?\b|OPOSSUM|SKUNK|GROUNDHOG|WOODCHUCK|CHIPMUNK/.test(txt)){ add('wildlife','Notes mention wildlife.'); add('shield','Check the siding base and gutter line (builder\'s gap) for entry.'); add('disinf','Disinfect where the animals were living.'); if(/BIRDS?\b|PIGEON/.test(txt)) add('ovo','Birds in the notes — confirm before offering.'); }
+  if(pests.has('termite')){
+    add('termite', hasTC ? 'Termite activity on a termite plan — make sure the treatment covers every addition and void.' : 'Termite signs and no termite coverage.');
+    if(wet){ add('dryzone','Moisture in the notes — wet wood and soil draw termites.'); if(/CRAWL/.test(txt)) add('crawlins','Crawl space in the notes — check for fallen or wet insulation.'); }
+  }
+  if(/CARPENTER\s*ANT/.test(txt)) add('carpant','Carpenter ants in the notes — they damage wood; treat with the Perimeter Defense System.');
+  if(pests.has('ant')){ add('leaf','Ants usually trace back to moisture — clogged gutters and water at the foundation.'); if(wet) add('dryzone','Moisture in the notes.'); }
+  if(pests.has('roach')){ add('therm','OrkinTherm is labeled to help protect against roaches and ants.'); if(wet) add('dryzone','Roaches seek damp areas — notes mention moisture.'); if(/DRAIN|SINK/.test(txt)) add('actizyme','Drains in the notes.'); }
+  if(pests.has('bedbug')){ add('bedbug','Bed bugs in the notes — OrkinHeat clears every stage in about a day; conventional needs follow-ups.'); add('encase','Pair with encasements to trap what is left in the mattress.'); }
+  if(pests.has('sting')){ add('sting','Stinging insects in the notes.'); add('leaf','Gutters are a common wasp and bee nesting spot.'); }
+  if(/MOSQUITO/.test(txt)){ add('mosq','Asked about mosquitoes.'); add('eclipse','Station option for the yard — confirm first.'); add('leaf','Standing water in gutters breeds mosquitoes.'); }
+  if(/\bTICKS?\b/.test(txt)) add('tick','Ticks in the notes.');
+  if(pests.has('other')&&/SPIDER|CRICKET|SILVERFISH|CENTIPEDE|MILLIPEDE|EARWIG/.test(txt)) add('dryzone','Crickets, silverfish and centipedes follow moisture — check the basement or crawlspace.');
+  if(/FLY|FLIES|GNAT/.test(txt)&&/DRAIN|SINK/.test(txt)) add('actizyme','Flies around drains.');
+  if(!hasTC && (r.sig.some(s=>s.src==='pcnotc')||(hasPC&&!pests.has('termite')))) add('termite','Pest plan only — no termite coverage. Offer the termite inspection.');
+  if(r.sig.some(s=>s.src==='pcnotc')){ add('therm','On the same visit, check the attic: if you can see the ceiling joists, the home is a good candidate.'); add('comfort','Pair with the attic check — a radiant barrier for the attic or garage.'); add('leaf','Add a gutter check to the same visit.'); }
+  if(cat==='tc'&&!hasPC) add('pc','Termite plan only — no pest control. Pest control is the money maker.');
+  if(r.sig.some(s=>s.src==='new')&&!out.size) add('therm','New customer — book the full inspection and check the attic while you are there.');
+  return [...out.entries()].map(([k,why])=>({k,why,...SERVICES[k]}));
+}
+const offerLine=r=>offers(r).map(o=>o.name.replace(/ \(.*$/,'')).join('; ');
+function offersHTML(r){
+  const o=offers(r); if(!o.length) return '';
+  return `<details class="offers"><summary>Services to offer (${o.length})${discOn()?' · up to 15% off':''}</summary>${discOn()?`<p class="chk2"><b>Discount:</b> ${esc(DISC_NOTE)}</p>`:''}${o.map(s=>`
+    <div class="offer"><p class="on">${esc(s.name)} <span class="ok ${s.ok}">${esc(OK_TEXT[s.ok])}</span></p>
+      <p class="why">${esc(s.why)}</p>
+      <p class="say"><b>Say:</b> ${esc(s.claim)}</p>
+      ${s.check?`<p class="chk2"><b>Check:</b> ${esc(s.check)}</p>`:''}
+      ${s.guar?`<p class="guar"><b>Guarantee:</b> ${esc(s.guar)}</p>`:''}
+      ${objHTML(s.k,r)}
+      <p class="src">${s.url?`<a href="${s.url}" target="_blank" rel="noopener">orkin.com</a>`:''}${s.rollins?`<a href="${s.rollins}" target="_blank" rel="noopener">Rollins 2025 annual report</a>`:''}${s.deck?`<span>Orkin Inspect deck: ${esc(s.deck)} · </span>`:''}${s.notes?`<span>${esc(s.notes)}</span>`:''}</p>
+    </div>`).join('')}</details>`;
+}
+function catalogHTML(){
+  return Object.entries(SERVICES).map(([k,s])=>`<div class="offer"><p class="on">${esc(s.name)} <span class="ok ${s.ok}">${esc(OK_TEXT[s.ok])}</span></p>
+    <p class="say">${esc(s.claim)}</p>${s.check?`<p class="chk2"><b>Check:</b> ${esc(s.check)}</p>`:''}${s.guar?`<p class="guar"><b>Guarantee:</b> ${esc(s.guar)}</p>`:''}${objHTML(k,null)}
+    <p class="src">${s.url?`<a href="${s.url}" target="_blank" rel="noopener">orkin.com</a>`:''}${s.rollins?`<a href="${s.rollins}" target="_blank" rel="noopener">Rollins 2025 annual report</a>`:''}${s.deck?`<span>Orkin Inspect deck: ${esc(s.deck)} · </span>`:''}${s.notes?`<span>${esc(s.notes)}</span>`:''}</p></div>`).join('');
+}
+
+/* ======================================================================
+   RENDER
+   ====================================================================== */
+const PM_TEXT={both:'Verified — account # and address match',id:'Matched by account # (no other address to compare)',
+  'idaddr-diff':'Account # matches, but the address differs between reports — check it',addr:'Matched by address only — different account #',none:''};
+const pestShort=p=>p.length>4?`${p.slice(0,4).join(', ')} +${p.length-4} more`:p.join(', ');   // work orders can list 30+ target pests
+const prodLine=x=>`${x.n}${x.q?` — ${x.q} ${x.unit.toLowerCase()}`:''}${x.pests.length?` · ${pestShort(x.pests)}`:''}${x.d?` · last ${fmtDay(x.d)}`:''}`;
+function productsHTML(r){
+  if(!META.hasMU) return '';
+  if(!r.products.length) return '<details class="prod none"><summary>Products applied (0)</summary><p class="pmx">No Material Usage rows for this account # or address.</p></details>';
+  const ok=r.prodMatch==='both'?'ok':r.prodMatch==='id'?'id':'warn';
+  return `<details class="prod"><summary>Products applied (${r.products.length}) <span class="pm ${ok}">${r.prodMatch==='both'?'Verified':r.prodMatch==='id'?'Account # match':'Check match'}</span></summary>
+    <p class="pmt">${esc(PM_TEXT[r.prodMatch])}</p>
+    ${r.prodMatch==='addr'?`<p class="pmx">From account ${esc(r.prodOther)} at ${esc(r.prodAddr)} — confirm it's the same customer.</p>`
+      : r.prodMatch==='idaddr-diff'?`<p class="pmx">Material Usage has this account at ${esc(r.prodAddr)}.</p>`:''}
+    <ul>${r.products.slice(0,6).map(x=>`<li><span class="pn">${esc(x.n)}</span>${x.q?` ${esc(x.q)} ${esc(x.unit.toLowerCase())}`:''}${x.pests.length?` · ${esc(pestShort(x.pests))}`:''}${x.d?` · last ${fmtDay(x.d)}`:''}${x.techs.length?` · ${esc(x.techs.join(', '))}`:''}${x.ai?`<em>${esc(x.ai)}${x.epa?' · EPA '+esc(x.epa):''}</em>`:''}</li>`).join('')}</ul>
+    ${r.products.length>6?`<details><summary>${r.products.length-6} more products</summary><ul>${r.products.slice(6).map(x=>`<li>${esc(prodLine(x))}</li>`).join('')}</ul></details>`:''}</details>`;
+}
+const FLAG_TEXT={
+  pastdue:'Past-due balance on file — clear billing before pitching anything.',
+  cancel:'Asked to cancel recently — this is a save call. Listen first.',
+  upset:'Unhappy with past service — acknowledge it before offering anything.',
+  sensitive:'Personal situation in the notes — read them before you call.'};
+const sigLabel=s=>{
+  if(s.ask) return 'Asked for service'; if(!s.pest) return SRC_NAME[s.src];
+  const base=PEST_NAME[s.pest];
+  const bits=[];
+  if(s.src==='sc') bits.push(s.n>1?`${s.n} callbacks`:'callback');
+  else if(s.src==='cc') bits.push('concern');
+  else if(s.routine) bits.push('routine perimeter bait');
+  else if(s.tier!=='hot') bits.push(tierName(s.tier).toLowerCase());
+  if(s.src==='mu'&&s.esc) bits.push(`${s.n} visits`);
+  return `${base} · ${bits.join(' · ')||'treated'}`;
+};
+const lookup=r=>{ const q=[r.addr,r.city,'CT',zip5(r.zip)].filter(Boolean).join(', ');
+  return {maps:`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`,
+          zillow:`https://www.zillow.com/homes/${encodeURIComponent(q.replace(/,/g,''))}_rb/`}; };
+
+let SHOWN=60;
+/* towns in the current filters, biggest cluster first — pick one to work a single town */
+function fillTowns(){
+  const keep=$('#town').value, c=new Map();
+  for(const r of current(true).rows){ const k=nl(r.city); if(!k) continue; const v=c.get(k)||{n:0,name:tc(String(r.city).trim())}; v.n++; c.set(k,v); }
+  $('#town').innerHTML='<option value="">All towns</option>'+[...c.entries()].sort((x,y)=>(y[1].n-x[1].n)||x[1].name.localeCompare(y[1].name))
+    .map(([k,v])=>`<option value="${esc(k)}">${esc(v.name)} (${v.n})</option>`).join('');
+  $('#town').value=c.has(keep)?keep:'';
+}
+const townName=()=>{ const o=$('#town').selectedOptions?.[0]; return $('#town').value&&o?String(o.textContent||'').replace(/ \(\d+\)$/,''):''; };
+function draw(keep){
+  if(!keep) SHOWN=60;
+  fillTowns();
+  const {rows,hidden}=current();
+  const amb=ALL.filter(r=>r.cty==='AMBIGUOUS').length, unk=ALL.filter(r=>r.owner==='Office').length, nocity=ALL.filter(r=>r.cty==='UNKNOWN').length;
+  const byOwner=ALL.reduce((m,r)=>(m[r.owner]=(m[r.owner]||0)+1,m),{});
+  $('#stats').hidden=false; ['#csv','#txt','#html','#copy'].forEach(s=>$(s).hidden=!rows.length);
+  $('#stats').innerHTML=[['Accounts',rows.length],['In 2+ reports',rows.filter(r=>r.reports.length>1).length],
+    ['Callbacks',rows.filter(r=>r.srcs.includes('sc')).length],['New',rows.filter(r=>r.srcs.includes('new')).length]]
+    .map(([l,v])=>`<div class="stat"><b>${v}</b><i>${l}</i></div>`).join('');
+
+  $('#note').hidden=false;
+  $('#note').textContent = `Territory split (all prospects): ${[...OWNERS,'Office','?'].map(o=>`${o==='?'?'Unplaced':o} ${byOwner[o]||0}`).join(' · ')}. `
+    + `Larry: ${TERR.Larry.join(', ')}. Tomie: ${TERR.Tomie.join(', ')}. Jerry: ${TERR.Jerry.join(', ')}. `
+    + `${unk} are in a town on none of the three lists, so they go to Office. `
+    + `${nocity} come only from the Service Calls report, which has no address — those are "Unplaced" until another report fills in the address. `
+    + `${hidden.pastdue} hidden for a past-due balance and ${hidden.done} already marked booked or not interested — tick them under Show. `
+    + (META.skippedCommercial?`${META.skippedCommercial} commercial row(s) skipped. `:'')
+    + `"New customer" means sold within 30 days of ${fmtDay(META.anchor)}, the latest sale in the Cross Marketing report. Nothing is dropped silently.`;
+
+  if(VIEW==='quick'){ $('#list').innerHTML=quickHTML(rows); return; }
+  $('#list').innerHTML = rows.length ? rows.slice(0,SHOWN).map(cardHTML).join('') + (rows.length>SHOWN?`<button class="big sec" id="more">Show ${Math.min(60,rows.length-SHOWN)} more (${rows.length-SHOWN} left)</button>`:'')
+    : '<p class="empty">Nothing matches those filters.</p>';
+}
+function cardHTML(r,i){
+    const sc=scripts(r), L=lookup(r), ph=r.phone, st=r.st;
+    const hk=healthKeys(r), smsBody=encodeURIComponent(sc.text),
+      mailBody=encodeURIComponent(sc.email+'\n\n'+signature(r));
+    return `
+    <div class="card ${r.esc?'escalating':r.tier}${st==='booked'||st==='no'?' done':''}" data-id="${esc(r.id)}" id="c-${esc(r.id)}">
+      <div class="tags">
+        <span class="tag rank">#${i+1}</span>
+        ${r.reports.length>1?`<span class="tag multi">In ${r.reports.length} reports</span>`:''}
+        ${r.multi?'<span class="tag multi">Multi-pest</span>':''}
+        ${r.vis.map(s=>`<span class="tag ${s.pest?(s.esc?'esc':s.tier):'src'}">${esc(sigLabel(s))}</span>`).join('')}
+        ${r.rat&&r.pests.includes('mice')?'<span class="tag">Rats too</span>':''}
+        <span class="tag own">${esc(r.owner==='?'?'Owner ?':r.owner)}</span>
+        <span class="tag">${esc(r.cty==='AMBIGUOUS'?'County ?':r.cty==='UNKNOWN'?'Town not in report':(r.cty||'Out of area'))}</span>
+        ${st?`<span class="tag ${st==='booked'?'hot':''}">${esc(ST_NAME[st])}</span>`:''}
+      </div>
+      <p class="name">${esc(r.name||r.billing||'—')}${occLabel(r.occ)?`<span class="occ${r.occ.tenant?'':' ll'}">${esc(occLabel(r.occ))}</span>`:''}</p>
+      ${occText(r.occ)?`<p class="occnote">${esc(occText(r.occ))}</p>`:''}
+      ${ptHTML(r)}
+      ${r.billing ? (mismatch(r)
+          ? `<p class="alt flag">Billing: ${esc(r.billing)} — different from the site name, may not be who answers</p>`
+          : `<p class="alt">Billing: ${esc(r.billing)}</p>`) : ''}
+      ${r.addr?`<p class="addr">${esc(fullAddr(r))}</p>`:`<p class="addr none">No address in the reports loaded — look up the account</p>`}
+      ${r.addr&&!zip5(r.zip)?'<p class="where">ZIP not in the reports loaded</p>':''}
+      ${r.prog?`<p class="where">${esc(r.prog)}</p>`:''}
+      <p class="acct">Acct <span>${esc(r.id)}</span></p>
+      ${r.flags.map(f=>`<p class="warn">${esc(FLAG_TEXT[f])}</p>`).join('')}
+      ${r.otherHsi.length?`<p class="warn">An inspector other than this territory's owner already touched this account: ${esc(r.otherHsi.map(h=>`${h.who} (${h.ev} ${fmtDay(h.d)})`).join(', '))}. Check before you call.</p>`:''}
+      ${r.myHsi.length?`<p class="mine">${$('#myname').value.trim()?'You were':esc(r.owner)+' was'} already out here: ${esc(r.myHsi.map(h=>`${h.ev} ${fmtDay(h.d)}`).join(', '))}. Pick up where you left off.</p>`:''}
+      ${inspHTML(r)}
+      ${r.tcMu?'<p class="sched">Termite: Sentricon bait monitoring on file (Material Usage) — already covered, so no termite pitch.</p>':''}
+      ${ph||r.email?`<div class="contact">
+          ${ph?`<a class="pri" href="tel:${ph}">Call</a><a href="sms:${ph}?&body=${smsBody}" title="Connecticut: written consent on file, 9 a.m. to 8 p.m. only">Text</a>`:''}
+          ${r.email?`<a href="mailto:${esc(r.email)}?subject=${encodeURIComponent(sc.subj)}&body=${mailBody}">Email</a>`:''}
+        </div><p class="num">${esc([fmtPhone(ph),r.email].filter(Boolean).join(' · '))}</p>`:''}
+      ${r.cm?`<p class="sched">${[r.cm.sold?`Sold ${fmtDay(r.cm.sold)}`:'',r.cm.lastD?`Last: ${esc(r.cm.lastEv||'service')} ${fmtDay(r.cm.lastD)}`:'',r.cm.next?`Next: ${esc(r.cm.nextEv||'service')} ${fmtDay(r.cm.next)}`:''].filter(Boolean).join(' · ')}</p>`:''}
+      ${r.pro||r.term?`<p class="tech"><b>Service Pro:</b> ${esc(proLine(r.pro)||'—')}${r.term?` · <b>Termite Service Pro:</b> ${esc(r.term.name)} (${esc(r.term.code)})`:''}</p>`:''}
+      ${r.svc.length?`<p class="tech"><b>Serviced by:</b> ${esc(r.svc.map(t=>`${t.who}${t.n>1?' ×'+t.n:''}${t.d?' ('+fmtDay(t.d)+')':''}`).join(' · '))}${r.pro&&r.pro.kind==='pc'&&!r.svc.some(t=>t.who===r.pro.name)?' — not the route Service Pro':''}</p>`:''}
+      ${r.multi?`<p class="angle"><b>${esc(r.pests.map(k=>PEST_NAME[k]).join(' + '))}:</b> one full-home inspection covers all of it.</p>`:''}
+      ${r.vis.map(s=>`<p class="angle"><b>${esc(SRC_NAME[s.src])}:</b> ${esc(s.angle)}</p>`).join('')}
+      ${productsHTML(r)}
+      <details><summary>Script — ${esc(sc.key)}${hk.length?' · CDC health point':''}</summary>
+        <div class="script"><b>Phone</b>${esc(sc.phone)}</div>
+        <div class="script"><b>Voicemail</b>${esc(sc.vm)}</div>
+        <div class="script"><b>Text — only with the customer's written consent on file (Connecticut law), 9 a.m.–8 p.m.</b>${esc(sc.text)}</div>
+        <div class="script"><b>Email — ${esc(sc.subj)}</b>${esc(sc.email)}</div>
+        ${healthHTML(r)}
+        <button class="mini" data-copy="phone">Copy phone</button><button class="mini" data-copy="vm">Copy voicemail</button><button class="mini" data-copy="text">Copy text</button><button class="mini" data-copy="email">Copy email</button>${hk.length?'<button class="mini" data-copy="health">Copy health point</button>':''}
+      </details>
+      ${r.notes.length?`<details><summary>Report notes (${r.notes.length})</summary><ul>${r.notes.slice(0,8).map(n=>`<li>${fmtDay(n.d)} — ${esc(n.t.length>260?n.t.slice(0,260)+'…':n.t)}</li>`).join('')}</ul></details>`:''}
+      ${offersHTML(r)}
+      ${r.addr?`<p class="links">Check the property: <a href="${L.maps}" target="_blank" rel="noopener">Google Maps</a><a href="${L.zillow}" target="_blank" rel="noopener">Zillow</a></p>`:''}
+      <div class="status">${Object.entries(ST_NAME).map(([k,v])=>`<button data-st="${k}" class="${st===k?'on'+(k==='no'?' no':''):''}">${v}</button>`).join('')}</div>
+    </div>`;
+}
+
+/* card buttons: status + copy script */
+$('#list').addEventListener('click',async e=>{
+  const op=e.target.closest('[data-open]');
+  if(op){ e.preventDefault(); const id=op.dataset.open, idx=current().rows.findIndex(x=>x.id===id);
+    if(idx>=SHOWN) SHOWN=idx+1; VIEW='cards'; try{ localStorage.setItem('pt984-view','cards'); }catch(err){}
+    document.querySelectorAll('#view input').forEach(i=>i.checked=i.value==='cards'); draw(true);
+    const c=document.querySelector(`.card[data-id="${CSS.escape(id)}"]`); if(c) c.scrollIntoView({block:'start'}); return; }
+  if(e.target.id==='more'){ SHOWN+=60; draw(true); return; }
+  const card=e.target.closest('.card'); if(!card) return;
+  const id=card.dataset.id, r=ALL.find(x=>x.id===id);
+  if(e.target.dataset.pt){
+    const k=e.target.dataset.pt; if(PTYPE[id]===k) delete PTYPE[id]; else PTYPE[id]=k;
+    try{ localStorage.setItem('pt984-ptype',JSON.stringify(PTYPE)); }catch(err){}
+    draw(true); return;
+  }
+  if(e.target.dataset.st){
+    const k=e.target.dataset.st;
+    if(STATUS[id]?.s===k) delete STATUS[id]; else STATUS[id]={s:k,d:Date.now()};
+    saveStatus(); draw(true); return;
+  }
+  if(e.target.dataset.copy){
+    const row=current().rows.find(x=>x.id===id)||r;
+    const txt=e.target.dataset.copy==='health'?healthText(row):scripts(row)[e.target.dataset.copy];
+    try{ await navigator.clipboard.writeText(txt); e.target.textContent='Copied'; }
+    catch(err){ e.target.textContent='Copy blocked — long-press the text'; }
+    setTimeout(()=>{ e.target.textContent={phone:'Copy phone',vm:'Copy voicemail',text:'Copy text',email:'Copy email',health:'Copy health point'}[e.target.dataset.copy]; },1600);
+  }
+});
+
+/* ---------- loading files ---------- */
+let REPORTS=[];
+const REP_DATE={mu:'Completed Date',sc:'completeddate',cc:'DateEntered',cm:'solddate'};
+function repSpan(rp){ let lo=0,hi=0; for(const r of rp.rows){ const d=dayNum(r[REP_DATE[rp.type]]); if(!d) continue; if(!lo||d<lo) lo=d; if(d>hi) hi=d; } return {lo,hi}; }
+const spanText=rp=>{ const {lo,hi}=repSpan(rp); return !hi?'':rp.type==='cm'?` · sales through ${fmtDay(hi)}`:` · ${fmtDay(lo)}–${fmtDay(hi)}`; };
+function staleNotes(){   // a report that stops well before the newest one makes the lists disagree
+  const sp=REPORTS.map(rp=>({rp,hi:repSpan(rp).hi})).filter(x=>x.hi), newest=Math.max(0,...sp.map(x=>x.hi));
+  return sp.filter(x=>newest-x.hi>14).map(x=>`<li class="bad">${esc(TYPES[x.rp.type].label)} stops at ${fmtDay(x.hi)} — ${newest-x.hi} days behind your newest report. Pull a fresh export so the lists line up.</li>`).join('');
+}
+$('#file').addEventListener('change', async e=>{
+  const files=[...e.target.files]; if(!files.length) return;
+  const loaded=[];
+  for(const f of files){
+    try{
+      const buf=await f.arrayBuffer();
+      const wb=XLSX.read(new Uint8Array(buf),{type:'array',cellDates:true});
+      const reps=sheetsToReports(wb);
+      if(!reps.length){ loaded.push(`<li class="bad">${esc(f.name)} — not a report this tool knows</li>`); continue; }
+      for(const rp of reps){
+        REPORTS=REPORTS.filter(x=>x.type!==rp.type);          // a newer copy of the same report replaces the old one
+        REPORTS.push(rp);
+        loaded.push(`<li><b>${esc(TYPES[rp.type].label)}</b> — ${rp.rows.length} rows${spanText(rp)} (${esc(f.name)})</li>`);
+      }
+    }catch(err){ loaded.push(`<li class="bad">${esc(f.name)} — couldn't read it: ${esc(err.message)}</li>`); }
+  }
+  const have=new Set(REPORTS.map(r=>r.type));
+  const missing=Object.keys(TYPES).filter(k=>!have.has(k)).map(k=>TYPES[k].label);
+  $('#loaded').innerHTML=loaded.join('')+staleNotes()+(missing.length?`<li>Not loaded yet: ${esc(missing.join(', '))} — add them any time.</li>`:'');
+  e.target.value='';
+  ALL=build(REPORTS); fillPros(); draw();
+});
+function fillPros(){
+  const c=new Map(); let starts=0;
+  for(const a of ALL){
+    const names=new Set([a.pro&&!['starts','resched'].includes(a.pro.kind)?a.pro.name:null,a.term?.name,...a.svc.map(t=>t.who)].filter(Boolean));
+    names.forEach(n=>c.set(n,(c.get(n)||0)+1)); if(a.pro?.kind==='starts') starts++;
+  }
+  const keep=$('#pro').value;
+  $('#pro').innerHTML='<option value="">All Service Pros</option>'
+    +[...c.entries()].sort((x,y)=>x[0].localeCompare(y[0])).map(([n,k])=>`<option value="${esc(n)}">${esc(n)} (${k})</option>`).join('')
+    +(starts?`<option value="__STARTS__">Not on a route yet — Starts (${starts})</option>`:'');
+  $('#pro').value=keep;
+}
+$('#pro').addEventListener('change',()=>{ if(ALL.length) draw(); });
+$('#town').addEventListener('change',()=>{ if(ALL.length) draw(); });
+document.querySelectorAll('#view input').forEach(i=>{ i.checked=i.value===VIEW; i.addEventListener('change',()=>setView(i.value)); });
+document.querySelectorAll('#srcs input,#pests input,#owners input,#opts input').forEach(i=>i.addEventListener('change',()=>{ if(ALL.length) draw(); }));
+
+/* your name + number for scripts, remembered on this device */
+for(const [sel,key] of [['#myname','pt984-me'],['#mynum','pt984-num'],['#mytitle','pt984-title']]){
+  try{ const v=localStorage.getItem(key); if(v) $(sel).value=v; }catch(e){}
+  $(sel).addEventListener('change',ev=>{ try{ localStorage.setItem(key,ev.target.value); }catch(e){} if(ALL.length) draw(); });
+}
+
+/* ======================================================================
+   EXPORTS — follow the current filters
+   ====================================================================== */
+const today=()=>new Date().toISOString().slice(0,10);
+function toCSV(){
+  const q=v=>{ let t=String(v??''); if(typeof v!=='number' && /^[=+\-@\t\r]/.test(t)) t="'"+t; return `"${t.replace(/"/g,'""')}"`; };   // a leading = + - @ can't run as a formula in Excel
+  const rows=current().rows;
+  return '﻿'+[['Rank','Score','Account','Site Name','Occupancy','Property Type','Property Type Basis','Property Confirmed','Billing Name','Name Mismatch','Phone','Email','Full Address','Address','City','ZIP','County','Territory',
+      'Lists','Pests','In Reports','Multi-pest','Flags','Next Service','Route Service Pro','Termite Service Pro','Serviced By','Angle','Phone Script','Status','Products Used','Product Match','Services to Offer','CDC Health Links','Last Inspection','Inspected In Last 6 Months'].join(','),
+    ...rows.map((r,i)=>[i+1,r.score,r.id,r.name,occLabel(r.occ),ptLabel(r).replace(' ✓',''),PT_WHY[ptOf(r).why]||'',ptOf(r).why==='set'?'Y':'',r.billing,mismatch(r)?'Y':'',fmtPhone(r.phone),r.email,fullAddr(r),r.addr,r.city,zip5(r.zip),r.cty,r.owner==='?'?'Unplaced':r.owner,
+      r.srcs.map(s=>SRC_NAME[s]).join('; '), r.vis.filter(s=>s.pest).map(sigLabel).join('; '), r.reports.length, r.multi?'Y':'',
+      r.flags.map(f=>f).concat(r.otherHsi.length?['other HSI']:[],r.myHsi.length?['visited by me']:[],r.tcMu?['has Sentricon']:[]).join('; '),
+      r.cm?.next?`${r.cm.nextEv} ${fmtDay(r.cm.next)}`:'', proLine(r.pro), r.term?`${r.term.name} (${r.term.code})`:'', r.svc.map(t=>`${t.who}${t.n>1?' x'+t.n:''}`).join('; '),
+      r.vis.map(s=>`${SRC_NAME[s.src]}: ${s.angle}`).join(' '), scripts(r).phone, ST_NAME[r.st]||'',
+      r.products.map(prodLine).join('; '), PM_TEXT[r.prodMatch]||'', offerLine(r), healthLinks(r), inspLine(r), inspInfo(r).recent?'Y':''].map(q).join(','))].join('\r\n');
+}
+function toTXT(){
+  const rows=current().rows, bar='-'.repeat(56), L=[];
+  L.push(`PROTOOL PROSPECT CALL SHEET — ORKIN BRANCH 984 (MONROE, CT)  ${today()}`,
+    `Lists: ${picked('srcs').map(s=>SRC_NAME[s]).join(', ')}  |  Pests: ${picked('pests').map(k=>PEST_NAME[k]).join(', ')}`
+    + `  |  Territory: ${picked('owners').map(o=>o==='?'?'Unplaced':o).join(', ')}`+(townName()?`  |  Town: ${townName()}`:''),
+    `${rows.length} accounts`, bar);
+  rows.forEach((r,i)=>{
+    L.push(`${i+1}. ${r.name||r.billing||'—'}${occLabel(r.occ)?`  (${occLabel(r.occ).toUpperCase()})`:''}  [${r.reports.length>1?`IN ${r.reports.length} REPORTS · `:''}${r.vis.map(sigLabel).join(' | ')}]`);
+    if(r.billing&&mismatch(r)) L.push(`   Billing: ${r.billing}  (DIFFERENT FROM SITE)`);
+    if(occText(r.occ)) L.push(`   ${occText(r.occ)}`);
+    if(ptLabel(r)) L.push(`   Property: ${ptLabel(r)} — ${PT_WHY[ptOf(r).why]}.${ptTip(r)}`);
+    L.push(`   ${fullAddr(r)||'(no address in loaded reports)'}${r.cty&&!['UNKNOWN','AMBIGUOUS'].includes(r.cty)?' ('+tc(r.cty)+' County)':''}  ->  ${r.owner==='?'?'Unplaced':r.owner}`);
+    L.push(`   Acct ${r.id}${r.prog?'  ·  '+r.prog:''}`);
+    if(r.phone||r.email) L.push(`   ${[fmtPhone(r.phone),r.email].filter(Boolean).join('  ·  ')}`);
+    if(r.cm?.next) L.push(`   Next service: ${r.cm.nextEv} ${fmtDay(r.cm.next)}`);
+    r.flags.forEach(f=>L.push(`   !! ${FLAG_TEXT[f]}`));
+    if(r.otherHsi.length) L.push(`   !! Other HSI on this account: ${r.otherHsi.map(h=>h.who).join(', ')}`);
+    if(r.myHsi.length) L.push(`   You were already out here: ${r.myHsi.map(h=>`${h.ev} ${fmtDay(h.d)}`).join(', ')}`);
+    L.push(`   Inspection: ${inspLine(r)||'none in the reports loaded'}`);
+    if(r.pro||r.term) L.push(`   Service Pro: ${proLine(r.pro)||'—'}${r.term?`  |  Termite Service Pro: ${r.term.name} (${r.term.code})`:''}`);
+    if(r.svc.length) L.push(`   Serviced by: ${r.svc.map(t=>`${t.who}${t.n>1?' x'+t.n:''}${t.d?' ('+fmtDay(t.d)+')':''}`).join(', ')}`);
+    r.vis.forEach(s=>L.push(`   ${SRC_NAME[s.src]}: ${s.angle}`));
+    if(r.products.length) L.push(`   Products (${PM_TEXT[r.prodMatch]}): ${r.products.slice(0,6).map(prodLine).join('; ')}`);
+    else if(META.hasMU) L.push(`   Products: none in Material Usage for this account # or address`);
+    if(offers(r).length) L.push(`   Offer: ${offerLine(r)}${discOn()?'  (up to 15% off — over 5% needs manager approval)':''}`);
+    L.push(`   Say: ${scripts(r).phone}`);
+    if(healthKeys(r).length) L.push(`   CDC: ${healthText(r)}`);
+    L.push(`   Result: ${ST_NAME[r.st]||'______________________________'}`, bar);
+  });
+  return L.join('\r\n');
+}
+/* Web page export — the list exactly as it shows now (same filters, same view, every account),
+   with no filters, buttons or toggles. One self-contained file: opens offline in any browser. */
+/* The saved page carries no program code: no scripts, no button wiring, and only the styling the page actually uses. */
+function usedCSS(pageBody){
+  try{
+    const doc=new DOMParser().parseFromString(`<!DOCTYPE html><html><body>${pageBody}</body></html>`,'text/html'), out=[];
+    for(const rule of document.querySelector('style').sheet.cssRules){
+      if(!rule.selectorText) continue;
+      const live=rule.selectorText.split(',').some(sel=>{ if(/:(checked|focus-visible|hover|active)/.test(sel)) return false;
+        try{ return !!doc.querySelector(sel.trim()); }catch(e){ return false; } });
+      if(live) out.push(rule.cssText);
+    }
+    return out.join('\n');
+  }catch(e){ return ':root{--ink:#12161c;--paper:#f7f6f3;--line:#d8d4cc;--dim:#5f6672;--hot:#b03a1a;--warm:#9a6b12;--watch:#5b6672;--esc:#7a1414;--multi:#2f5d8a;--ok:#2e6b3a} body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 sans-serif} .pad{padding:14px 16px} .card,.q{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;margin:0 0 10px}'; }
+}
+function toHTML(){
+  const {rows}=current();
+  const filt=[`Lists: ${picked('srcs').map(s=>SRC_NAME[s]).join(', ')}`,`Pests: ${picked('pests').map(k=>PEST_NAME[k]).join(', ')}`,
+    `Territory: ${picked('owners').map(o=>o==='?'?'Unplaced':o).join(', ')}`,$('#pro').value?`Service Pro: ${$('#pro').value==='__STARTS__'?'Starts':$('#pro').value}`:'',townName()?`Town: ${townName()}`:''].filter(Boolean).join(' · ');
+  const cards=rows.map(cardHTML).join('')
+    .replace(/<div class="status">[\s\S]*?<\/div>/g,'')            // call-result buttons
+    .replace(/<button class="mini"[^>]*>[^<]*<\/button>/g,'')         // copy buttons
+    .replace(/<div class="contact">[\s\S]*?<\/div>/g,'')            // Call / Text / Email buttons — the number and email stay as plain text
+    .replace(/<p class="num">/g,'<p class="num" style="margin-top:2px">')
+    .replace(/<details class="prod/g,'<details open class="prod');    // Material Usage products shown, not folded away
+  const clean=h=>h.replace(/<span class="ptset">[\s\S]*?<\/span>/g,'')   // property-type buttons
+    .replace(/<button\b[\s\S]*?<\/button>/g,'')                         // any other button
+    .replace(/\s(data-[a-z-]+|title)="[^"]*"/g,'')                       // hooks the tool's code uses
+    .replace(/<!--[\s\S]*?-->/g,'').replace(/Check Zillow, then tap one\./g,'Check Zillow.');
+  const body=!rows.length?'<p class="empty">Nothing matched the filters.</p>'
+    : VIEW==='quick' ? quickHTML(rows,true).replace(/<a href="#" class="qname" data-open="([^"]*)">/g,'<a href="#c-$1" class="qname">')+'<h2 class="sect">Full cards</h2>'+cards
+    : cards;
+  const made=new Date().toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'});
+  const page=clean(`<header><h1>PROTool — Prospect Call List · Orkin Branch 984</h1>
+<div class="sub">Saved ${esc(made)} · ${rows.length} accounts · ${VIEW==='quick'?'Quick view':'Full cards'}</div>
+<div class="filt">${esc(filt)}</div></header>
+<div class="pad"><div class="stats">${$('#stats').innerHTML}</div></div>
+<div class="pad">${body}</div>
+<p class="note">${esc($('#note').textContent)}</p>
+<p class="note sig">PROTool for <b>Miles Davis</b> · Orkin Branch 984 (Monroe, CT) · built by Devon Davis, Branch 311 · Customer information — keep on this device, don't forward.</p>`);
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>PROTool Branch 984 — ${esc(today())}</title>
+<style>${usedCSS(page)}
+  .prod{border:2px solid var(--ok); border-radius:22px; padding:6px 16px 8px} .prod.none{border:2px dashed var(--line)}
+  .q .prod{margin:6px 0 2px}
+  .sect{font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:22px 0 10px}
+  .filt{font-size:12.5px; color:var(--dim); margin-top:6px}
+  @media print{ details{display:block} details>summary{list-style:none} .card{break-inside:avoid} }
+</style></head><body>
+${page}
+</body></html>`;
+}
+function flash(t){ $('#msg').textContent=t; setTimeout(()=>{ $('#msg').textContent=''; },3000); }
+async function save(filename,text,mime){
+  // inside claude.ai the page asks the app to save; opened as a plain file it downloads directly
+  try{
+    if(window.claude?.use){
+      const dl=await window.claude.use('downloads');
+      if(dl){ await dl.save({filename,data:text}); flash('Saved.'); return; }
+    }
+  }catch(err){ if(err?.code==='declined'){ flash('Save cancelled.'); return; } }
+  try{
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:mime}));
+    a.download=filename; document.body.appendChild(a); a.click();
+    setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500);
+  }catch(err){ flash('Saving is blocked here — use Copy call sheet instead.'); }
+}
+$('#csv').addEventListener('click',()=>save(`protool-984-call-list-${today()}.csv`,toCSV(),'text/csv;charset=utf-8'));
+$('#txt').addEventListener('click',()=>save(`protool-984-call-sheet-${today()}.txt`,toTXT(),'text/plain;charset=utf-8'));
+$('#html').addEventListener('click',()=>save(`protool-984-call-list-${today()}.html`,toHTML(),'text/html;charset=utf-8'));
+$('#copy').addEventListener('click',async()=>{
+  try{ await navigator.clipboard.writeText(toTXT()); flash('Call sheet copied — paste it into Notes or an email.'); }
+  catch(err){ flash('Copy was blocked on this device.'); }
+});
+document.getElementById('catbody').innerHTML=catalogHTML();
+</script>
+</body>
+</html>

@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily debriefing</title>
+<meta name="claude:search" content="A phone-style daily rundown that pulls the viewer's own connected accounts into one screen: today's calendar, new email, market moves and positions, recent notes and files, plus rental listings and job leads on their own tabs. Teal and slate cards on a cool grey ground with Space Grotesk headings. Also known as a morning briefing, daily digest or personal dashboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#EEF1F4,#0D141C);--card:light-dark(#FFFFFF,#16202B);--ink:light-dark(#0E1726,#E8EDF2);
+--mute:light-dark(#4A5565,#9AA6B4);--soft:light-dark(#3A4452,#C2CBD5);--line:light-dark(#DCE1E7,#26323F);
+--tile:light-dark(#EEF1F4,#0F1922);--teal:light-dark(#0F5F5F,#5EC4C0);--tealbg:light-dark(#E3F1EF,#123534);--tealink:light-dark(#0A4444,#9BE0DC);
+--accent:#0F5F5F;--warm:light-dark(#FFF4E8,#2B1D10);--warmh:light-dark(#7A3306,#F3B57E);--warmt:light-dark(#5C2A08,#E8C9A8);
+--grey:light-dark(#E3E8EE,#1B2631);--up:light-dark(#0B6B3A,#5FD394);--down:light-dark(#B42318,#FF8A80);--ny:light-dark(#9A3F0A,#F3A66B)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:var(--teal);text-decoration:none}a:hover{text-decoration:underline}
+h1,h2,h3,p{margin:0}
+.app{max-width:520px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column}
+.head{padding:40px 20px 8px;display:flex;flex-direction:column;gap:4px}
+.eyebrow{font-size:13px;font-weight:600;color:var(--mute)}
+h1{font-family:'Space Grotesk',sans-serif;font-size:32px;line-height:1.1;font-weight:700}
+.sub{font-size:15px;color:var(--mute);margin-top:4px}
+.status{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;flex-wrap:wrap}
+.status span{font-size:12px;color:var(--mute)}
+button{font:inherit;cursor:pointer}
+.btn{background:var(--card);color:var(--teal);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:13px;font-weight:700;min-height:36px}
+.btn:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.stack{padding:12px 20px 0;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border-radius:20px;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.ch{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.ch h2{font-size:16px;font-weight:700}
+.src{font-size:11px;font-weight:600;color:var(--mute);white-space:nowrap;padding-top:3px}
+.pill{background:var(--tealbg);color:var(--tealink);border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.row{display:flex;gap:12px;align-items:flex-start}
+.row .k{width:64px;flex-shrink:0;font-size:13px;font-weight:600;color:var(--mute)}
+.list{display:flex;flex-direction:column;gap:12px;margin:0;padding:0;list-style:none}
+.item{display:flex;flex-direction:column;gap:2px}
+.item .t{font-size:14px;font-weight:600;line-height:1.35}
+.item .m{font-size:12px;color:var(--mute)}
+.item .s{font-size:13px;color:var(--soft);line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.note{font-size:12px;color:var(--mute);line-height:1.4}
+.empty{font-size:14px;color:var(--mute)}
+.err{font-size:13px;color:var(--warmh);background:var(--warm);border-radius:12px;padding:10px 12px;line-height:1.4}
+.err button{margin-top:8px}
+.sk{height:14px;border-radius:7px;background:var(--tile);animation:p 1.4s ease-in-out infinite}
+@keyframes p{50%{opacity:.5}}
+@media (prefers-reduced-motion:reduce){.sk{animation:none}}
+.wx{background:var(--accent);color:#fff;border-radius:24px;padding:22px;display:flex;flex-direction:column;gap:18px}
+.wx .big{font-family:'Space Grotesk',sans-serif;font-size:72px;font-weight:600;line-height:1}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.wx .g3>div{background:rgba(255,255,255,.14);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.wx .g3 span:first-child{font-size:12px;opacity:.85}.wx .g3 span:last-child{font-size:18px;font-weight:700}
+.tile{background:var(--tile);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.tile .l{font-size:12px;color:var(--mute)}
+.tile .v{font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700}
+.chg{font-size:13px;font-weight:700}.up{color:var(--up)}.down{color:var(--down)}
+.tick{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 8px;font-size:14px}
+.tick b{font-weight:700}.tick .n{color:var(--mute);font-size:12px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.warn{background:var(--warm);border-radius:20px;padding:18px 20px;display:flex;gap:14px;align-items:flex-start}
+.warn h2{font-size:16px;color:var(--warmh)}.warn p{font-size:14px;color:var(--warmt);line-height:1.45}
+.steps{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+.steps li{display:flex;gap:10px;align-items:flex-start;font-size:14px}
+.steps li span{width:22px;height:22px;flex-shrink:0;border-radius:999px;background:var(--teal);color:var(--card);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tiles a{background:var(--card);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:6px;color:var(--ink);text-decoration:none}
+.tiles .num{font-family:'Space Grotesk',sans-serif;font-size:32px;font-weight:700;line-height:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips span{background:var(--card);border-radius:999px;padding:6px 10px;font-size:12px;font-weight:600}
+.chips .on{background:var(--teal);color:var(--card)}
+article{background:var(--card);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.place{font-size:12px;font-weight:700;color:var(--teal)}
+.price{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700}
+.addr{font-size:15px;font-weight:600;line-height:1.3}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.foot span{font-size:12px;font-weight:600;color:var(--mute)}
+.foot a{font-size:13px;font-weight:700;padding:10px 0 10px 12px}
+.grey{background:var(--grey);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.grey h2{font-size:14px}.grey p{font-size:13px;color:var(--soft);line-height:1.45}
+select{font:inherit;font-size:16px;background:var(--tile);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 8px;min-height:40px}
+.spacer{flex-grow:1;min-height:32px}
+nav{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:8px 12px 24px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+nav a{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0;min-height:44px;color:var(--mute);font-size:12px;font-weight:600;text-decoration:none}
+nav a[aria-current=page]{color:var(--teal);font-weight:700}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- TODAY -->
+<main id="v-today">
+  <div class="head">
+    <div class="eyebrow" id="today-date">Today</div>
+    <h1>Your daily rundown</h1>
+    <p class="sub" id="greet">Hi, Devon.</p>
+    <div class="status"><span id="stamp">Connecting to your accounts…</span><button class="btn" id="refresh" type="button">Refresh</button></div>
+  </div>
+  <div class="stack">
+    <div class="err" id="nomcp" hidden>Live data loads only when this page is open in Claude with your connectors allowed. Sections below show what each one will fill in.</div>
+
+    <section class="card" id="cal">
+      <div class="ch"><h2>Your day</h2><span class="src">Google Calendar</span></div>
+      <div class="body"><div class="sk"></div><div class="sk" style="width:70%"></div></div>
+    </section>
+
+    <section class="card" id="mail">
+      <div class="ch"><h2>Inbox, last 24 hours</h2><span class="src">Gmail</span></div>
+      <div class="body"><div class="sk"></div><div class="sk" style="width:80%"></div><div class="sk" style="width:60%"></div></div>
+    </section>
+
+    <section class="card" id="mkt">
+      <div class="ch"><h2>Markets</h2><span class="src">Webull</span></div>
+      <div class="body"><div class="sk"></div><div class="sk" style="width:70%"></div></div>
+    </section>
+
+    <div class="tiles">
+      <a href="#homes"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--teal)"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg>
+        <span class="num" id="homes-n">–</span><span style="font-size:14px;font-weight:600">Homes</span><span class="note">≤ $1,300 · cats OK · Zillow</span></a>
+      <a href="#jobs"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--teal)"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/></svg>
+        <span class="num" id="jobs-n">–</span><span style="font-size:14px;font-weight:600">Jobs</span><span class="note">IT support · Indeed</span></a>
+    </div>
+
+    <section class="card" id="notion">
+      <div class="ch"><h2>Notes &amp; to-dos</h2><span class="src">Notion</span></div>
+      <div class="body"><div class="sk"></div><div class="sk" style="width:70%"></div></div>
+    </section>
+
+    <section class="card" id="drive">
+      <div class="ch"><h2>Recent files</h2><span class="src">Google Drive</span></div>
+      <div class="body"><div class="sk"></div><div class="sk" style="width:70%"></div></div>
+    </section>
+
+    <section class="wx">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div style="display:flex;flex-direction:column;gap:2px">
+          <div style="font-size:14px;font-weight:600;opacity:.85">Woodland Park, NJ · Mon, Dec 14</div>
+          <div class="big">64°</div>
+          <div style="font-size:15px;font-weight:500">Rain after 1 PM · Low 57°</div>
+        </div>
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 16.6A4.5 4.5 0 0 0 17.5 8h-1.3A7 7 0 1 0 4 14.9"/><path d="M8 19v2"/><path d="M12 17v2"/><path d="M16 19v2"/><path d="M12 21v1"/></svg>
+      </div>
+      <div class="g3"><div><span>Rain</span><span>100%</span></div><div><span>Gusts</span><span>33 mph</span></div><div><span>Total</span><span>to 1.25"</span></div></div>
+      <div style="font-size:12px;opacity:.8">Saved forecast from your design. No weather connector is linked, so this doesn't update.</div>
+    </section>
+
+    <section class="card">
+      <h2 style="font-size:16px">How the day goes</h2>
+      <div class="row"><span class="k">Morning</span><span style="font-size:14px">Dry and mild. SE wind builds to 11–16 mph.</span></div>
+      <div class="row"><span class="k">1 PM on</span><span style="font-size:14px">Steady rain, ¼–½". Gusts up to 33 mph.</span></div>
+      <div class="row"><span class="k">Tonight</span><span style="font-size:14px">Heavier rain until about 1 AM, another ½–¾".</span></div>
+    </section>
+
+    <section class="warn">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:var(--warmh)"><path d="M12 2v1"/><path d="M22 12A10 10 0 0 0 2 12z"/><path d="M12 12v8a2 2 0 0 0 4 0"/></svg>
+      <div style="display:flex;flex-direction:column;gap:4px"><h2>For your day</h2>
+      <p>Get outdoor inspections done in the morning. Bring a rain shell and waterproof shoes; an umbrella won't last in those gusts. Wet, gusty roads in the afternoon, so give yourself extra time between stops.</p></div>
+    </section>
+
+    <section class="card">
+      <div class="ch"><div style="display:flex;flex-direction:column;gap:2px"><h2>Commute to work</h2><span class="note" style="font-size:13px">Greenville, JC → Orkin, 95 Lackawanna Ave</span></div><span class="pill">Drive ≈ 45 m</span></div>
+      <div class="g2"><div class="tile"><span class="l">Leave by</span><span class="v">7:05 AM</span></div><div class="tile"><span class="l">Arrive about</span><span class="v">7:55 AM</span></div></div>
+      <ol class="steps">
+        <li><span>1</span>NJ Turnpike or local roads north out of Jersey City</li>
+        <li><span>2</span>Route 3 West toward Clifton</li>
+        <li><span>3</span>Route 46 West to the Lackawanna Ave exit, Woodland Park</li>
+      </ol>
+      <p class="note">Saved route from your design. Check live traffic in Google Maps or 511NJ before you leave.</p>
+    </section>
+
+    <section class="card">
+      <div class="ch"><h2>Code</h2><span class="src">GitHub</span></div>
+      <p class="empty">GitHub isn't connected yet. Once it is, open pull requests and review requests will show here.</p>
+      <a class="note" style="color:var(--teal);font-weight:700" href="https://claude.ai/connect-github">Connect GitHub →</a>
+    </section>
+  </div>
+</main>
+
+<!-- HOMES -->
+<main id="v-homes" hidden>
+  <div class="head">
+    <div class="eyebrow">Apartment hunt</div>
+    <h1 id="homes-h">New homes</h1>
+    <div class="chips"><span>Studio / 1BR</span><span>≤ $1,300</span><span>Cats OK</span><span>North Jersey</span></div>
+  </div>
+  <div class="stack" id="homes-list"><div class="sk"></div><div class="sk"></div></div>
+  <div class="stack"><section class="grey"><h2>About this list</h2><p>Live Zillow rentals in Paterson, Totowa, Verona, Hackensack, Bloomfield, Jersey City, Newark, Harrison, Irvington and East Orange. Craigslist has no connector, so those ads no longer appear here.</p><p>Don't pay anything until you've seen the unit.</p></section></div>
+</main>
+
+<!-- JOBS -->
+<main id="v-jobs" hidden>
+  <div class="head">
+    <div class="eyebrow">Job hunt</div>
+    <h1 id="jobs-h">New jobs</h1>
+    <div class="chips" id="jobs-chips"></div>
+  </div>
+  <div class="stack" id="jobs-list"><div class="sk"></div><div class="sk"></div></div>
+  <div class="stack"><section class="grey"><h2>Searches</h2><p>Indeed: “IT help desk” near Woodland Park, NJ, and “IT support” in New York, NY.</p></section></div>
+</main>
+
+<div class="spacer"></div>
+<nav aria-label="Sections">
+  <a href="#today" data-v="today"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Today</a>
+  <a href="#homes" data-v="homes"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>Homes</a>
+  <a href="#jobs" data-v="jobs"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg>Jobs</a>
+</nav>
+</div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl = u => (typeof u === 'string' && u.startsWith('https://')) ? esc(u) : '';
+const clean = s => String(s ?? '').replace(/[͏​-‏﻿   ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const pad = n => String(n).padStart(2, '0');
+const localIso = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T00:00:00`;
+const fmtTime = d => d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+const fmtDay = d => d.toLocaleDateString([], {weekday:'short', month:'short', day:'numeric'});
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); if (m < 60) return m <= 1 ? 'just now' : m + ' min ago'; const h = Math.round(m / 60); if (h < 24) return h + ' h ago'; return fmtDay(new Date(t)); };
+const money = n => isFinite(n) ? n.toLocaleString([], {style:'currency', currency:'USD', maximumFractionDigits: Math.abs(n) < 100 ? 2 : 0}) : '–';
+
+/* header */
+const now = new Date();
+$('#today-date').textContent = now.toLocaleDateString([], {weekday:'long', month:'long', day:'numeric'});
+const hr = now.getHours();
+$('#greet').textContent = (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + ', Devon.';
+
+/* routing */
+const views = ['today', 'homes', 'jobs'];
+function route() {
+  const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
+  for (const n of views) $('#v-' + n).hidden = n !== v;
+  document.querySelectorAll('nav a').forEach(a => a.dataset.v === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  window.scrollTo(0, 0);
+}
+addEventListener('hashchange', route); route();
+
+/* connector plumbing */
+let mcp = null, fresh = false, latest = 0;
+const settings = s => 'claude.ai Settings → Connectors';
+function errText(e, server) {
+  const s = e?.server || server;
+  switch (e?.code) {
+    case 'needs_reauth': return `${s} needs you to sign in again. Reconnect it in ${settings()}.`;
+    case 'server_not_connected': case 'server_not_found': return `${s} isn't connected. Check ${settings()}.`;
+    case 'selection_required': return `You have more than one ${s} connector. Pick one in the prompt Claude shows.`;
+    case 'not_in_manifest': return `${s} isn't allowed for this page. You can turn it on from the page's connector settings.`;
+    case 'blocked_by_policy': return `${s} isn't available on this page.`;
+    case 'server_unavailable': case 'rate_limited': return `${s} didn't answer just now. Try Refresh in a minute.`;
+    case 'tool_error': return `${s} reported a problem: ${clean(e.message).slice(0, 200)}`;
+    case 'response_too_large': return `${s} sent back more than the page can take.`;
+    case 'held_export': return clean(e.message) || `Connectors can't run on this copy of the page.`;
+    default: return `${s} couldn't load (${e?.code || 'unknown error'}).`;
+  }
+}
+async function call(server, tool, input) {
+  const opts = {cache: fresh ? {staleTime: 0, gcTime: 3600000, refresh: true} : {staleTime: 300000, gcTime: 3600000}};
+  try { return note(await mcp.callTool(server, tool, input, opts)); }
+  catch (e) {
+    if (e?.retryable) {
+      await new Promise(r => setTimeout(r, Math.min(e.retryAfterMs || 1500 + Math.random() * 1500, 15000)));
+      return note(await mcp.callTool(server, tool, input, opts));
+    }
+    throw e;
+  }
+}
+function note(r) { const t = r?.cache?.storedAt || Date.now(); if (t > latest) latest = t; return r; }
+const textOf = r => (r?.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
+
+function fail(sec, e, server, retry) {
+  const body = $(sec + ' .body') || $(sec);
+  const approve = e?.code === 'approval_required';
+  body.innerHTML = `<div class="err">${esc(approve ? `${server} needs your OK before this page can read from it.` : errText(e, server))}${approve ? '<br><button class="btn" type="button">Allow and load</button>' : ''}</div>`;
+  if (approve) body.querySelector('button').addEventListener('click', () => { fresh = true; retry().finally(() => fresh = false); });
+}
+
+/* Google Calendar */
+async function loadCal() {
+  const sec = '#cal', b = $('#cal .body');
+  try {
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    const d2 = new Date(d0); d2.setDate(d2.getDate() + 2);
+    const r = await call('Google Calendar', 'list_events', {startTime: localIso(d0), endTime: localIso(d2), orderBy: 'startTime', pageSize: 25});
+    const p = r.payload || {};
+    const evs = p.events || p.items || [];
+    if (!evs.length) { b.innerHTML = '<p class="empty">Nothing on your calendar today or tomorrow.</p>'; return; }
+    const tmr = new Date(d0); tmr.setDate(tmr.getDate() + 1);
+    const groups = {Today: [], Tomorrow: []};
+    for (const ev of evs) {
+      const s = ev.start?.dateTime || ev.start?.date || ev.startTime;
+      const allDay = !ev.start?.dateTime && !!ev.start?.date;
+      const d = allDay ? new Date(s + 'T00:00:00') : new Date(s);
+      (d < tmr ? groups.Today : groups.Tomorrow).push({ev, d, allDay});
+    }
+    b.innerHTML = Object.entries(groups).filter(([, l]) => l.length).map(([k, l]) =>
+      `<div class="note" style="font-weight:700">${k}</div><ul class="list">` + l.map(({ev, d, allDay}) => {
+        const u = safeUrl(ev.htmlLink || ev.viewUrl);
+        const title = esc(clean(ev.summary || ev.title || '(No title)'));
+        return `<li class="row"><span class="k">${allDay ? 'All day' : esc(fmtTime(d))}</span><span class="item"><span class="t">${u ? `<a href="${u}">${title}</a>` : title}</span>${ev.location ? `<span class="m">${esc(clean(ev.location))}</span>` : ''}</span></li>`;
+      }).join('') + '</ul>').join('') || '<p class="empty">Nothing on your calendar today or tomorrow.</p>';
+  } catch (e) { fail(sec, e, 'Google Calendar', loadCal); }
+}
+
+/* Gmail */
+async function loadMail() {
+  const sec = '#mail', b = $('#mail .body');
+  try {
+    const r = await call('Gmail', 'search_threads', {query: 'in:inbox newer_than:1d', pageSize: 30, view: 'THREAD_VIEW_SUMMARY'});
+    const th = r.payload?.threads || [];
+    const msgs = th.map(t => ({t, m: (t.messages || [])[0] || {}}));
+    const promo = msgs.filter(({m}) => (m.labelIds || []).some(l => l === 'CATEGORY_PROMOTIONS' || l === 'CATEGORY_SOCIAL'));
+    const main = msgs.filter(x => !promo.includes(x));
+    const unread = msgs.filter(({m}) => (m.labelIds || []).includes('UNREAD')).length;
+    const head = `<div class="g2"><div class="tile"><span class="l">New threads</span><span class="v">${th.length}</span></div><div class="tile"><span class="l">Unread</span><span class="v">${unread}</span></div></div>`;
+    const list = main.slice(0, 6).map(({t, m}) => {
+      const who = clean(m.addressDisplayNames?.[0]?.displayName || m.sender || 'Unknown sender');
+      const u = safeUrl(t.viewUrl || m.viewUrl);
+      const subj = esc(clean(m.subject || '(No subject)'));
+      return `<li class="item"><span class="m">${esc(who)} · ${m.date ? esc(fmtTime(new Date(m.date))) : ''}${(m.labelIds || []).includes('UNREAD') ? ' · unread' : ''}</span><span class="t">${u ? `<a href="${u}">${subj}</a>` : subj}</span><span class="s">${esc(clean(m.snippet))}</span></li>`;
+    }).join('');
+    b.innerHTML = head + (list ? `<ul class="list">${list}</ul>` : '<p class="empty">Nothing personal came in. Only promotions.</p>') +
+      (promo.length ? `<p class="note">${promo.length} promotion${promo.length > 1 ? 's' : ''} and social updates left out.</p>` : '');
+  } catch (e) { fail(sec, e, 'Gmail', loadMail); }
+}
+
+/* Webull */
+const NON_STOCK = new Set(['SPY','QQQ','DIA','IWM','VIX','SPX','XSP','NDX','DJI','BTCUSD','ETHUSD']);
+let wlChoice = null; try { wlChoice = localStorage.getItem('dd-wl'); } catch {}
+async function loadMkt() {
+  const sec = '#mkt', b = $('#mkt .body');
+  try {
+    const idx = await call('Webull', 'get_stock_snapshot', {symbols: 'SPY,QQQ,DIA', category: 'US_ETF', extend_hour_required: false, overnight_required: false});
+    const tiles = (Array.isArray(idx.payload) ? idx.payload : []).map(q => {
+      const c = +q.change_ratio * 100;
+      return `<div class="tile"><span class="l">${esc(q.symbol)}</span><span class="v" style="font-size:18px">${esc((+q.price).toFixed(2))}</span><span class="chg ${c >= 0 ? 'up' : 'down'}">${c >= 0 ? '+' : ''}${esc(c.toFixed(2))}%</span></div>`;
+    }).join('');
+    let html = `<div class="g3">${tiles}</div>`;
+
+    // watchlist movers
+    const wls = (await call('Webull', 'get_watchlists', {})).payload;
+    const lists = Array.isArray(wls) ? wls : [];
+    const pick = lists.find(w => w.watchlist_id === wlChoice) || lists.find(w => w.name === 'Weekly Watch') || lists[0];
+    if (pick) {
+      const ins = (await call('Webull', 'get_watchlist_instruments', {watchlist_id: pick.watchlist_id})).payload?.instruments || [];
+      const names = Object.fromEntries(ins.map(i => [i.symbol, i.name]));
+      const syms = ins.map(i => i.symbol).filter(s => /^[A-Z.]{1,6}$/.test(s) && !NON_STOCK.has(s)).slice(0, 40);
+      let movers = '';
+      if (syms.length) {
+        const q = (await call('Webull', 'get_stock_snapshot', {symbols: syms.join(','), category: 'US_STOCK', extend_hour_required: false, overnight_required: false})).payload;
+        const rows = (Array.isArray(q) ? q : []).filter(x => isFinite(+x.change_ratio)).sort((a, c) => Math.abs(c.change_ratio) - Math.abs(a.change_ratio)).slice(0, 6);
+        movers = rows.map(x => { const c = +x.change_ratio * 100; return `<div class="tick"><b>${esc(x.symbol)}</b><span class="n">${esc(clean(names[x.symbol] || ''))}</span><span>${esc((+x.price).toFixed(2))}</span><span class="chg ${c >= 0 ? 'up' : 'down'}">${c >= 0 ? '+' : ''}${esc(c.toFixed(2))}%</span></div>`; }).join('');
+      }
+      const opts = lists.map(w => `<option value="${esc(w.watchlist_id)}"${w === pick ? ' selected' : ''}>${esc(clean(w.name))}</option>`).join('');
+      html += `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:12px"><h3 style="font-size:14px">Biggest movers</h3><label class="note" style="display:flex;gap:6px;align-items:center">List <select id="wl">${opts}</select></label></div>` +
+        (movers || '<p class="empty">No stock quotes in this list.</p>');
+    }
+
+    // positions
+    const accts = (await call('Webull', 'get_account_list', {})).payload;
+    const pos = [];
+    for (const a of (Array.isArray(accts) ? accts : [])) {
+      try { const p = (await call('Webull', 'get_account_positions', {account_id: a.account_id})).payload; if (Array.isArray(p)) p.forEach(x => pos.push({...x, acct: a.account_label})); } catch {}
+    }
+    if (pos.length) {
+      html += `<h3 style="font-size:14px;border-top:1px solid var(--line);padding-top:12px">Your positions</h3>` + pos.map(p => {
+        const leg = p.legs?.[0];
+        const label = p.instrument_type === 'OPTION' && leg ? `${p.symbol} ${leg.option_exercise_price} ${leg.option_type === 'PUT' ? 'put' : 'call'} · exp ${leg.option_expire_date}` : `${p.symbol} × ${p.quantity}`;
+        const pl = +p.unrealized_profit_loss, rate = +p.unrealized_profit_loss_rate * 100;
+        return `<div class="tick"><b>${esc(label)}</b><span class="n"></span><span>${esc(money(+p.market_value))}</span><span class="chg ${pl >= 0 ? 'up' : 'down'}">${pl >= 0 ? '+' : ''}${esc(money(pl))}${isFinite(rate) ? ` (${esc(rate.toFixed(1))}%)` : ''}</span></div>`;
+      }).join('');
+      const exp = pos.filter(p => p.legs?.[0]?.option_expire_date && new Date(p.legs[0].option_expire_date + 'T23:59:59') < new Date());
+      if (exp.length) html += `<p class="note">${exp.length} option position${exp.length > 1 ? 's are' : ' is'} past expiry and may still be settling.</p>`;
+    } else html += `<p class="note">No open positions.</p>`;
+    html += `<p class="note">Read only. Nothing here places or changes orders.</p>`;
+    b.innerHTML = html;
+    const sel = $('#wl'); if (sel) sel.addEventListener('change', () => { wlChoice = sel.value; try { localStorage.setItem('dd-wl', wlChoice); } catch {} loadMkt(); });
+  } catch (e) { fail(sec, e, 'Webull', loadMkt); }
+}
+
+/* Notion */
+async function loadNotion() {
+  const sec = '#notion', b = $('#notion .body');
+  try {
+    const r = await call('Notion', 'notion-search', {query: '', filters: {created_by_user_ids: ['me']}, page_size: 25, max_highlight_length: 120});
+    const res = (r.payload?.results || []).filter(x => x.type === 'page').sort((a, c) => String(c.timestamp).localeCompare(String(a.timestamp))).slice(0, 5);
+    b.innerHTML = res.length ? '<ul class="list">' + res.map(x => {
+      const u = safeUrl(x.url), t = esc(clean(x.title || 'Untitled'));
+      const hl = clean(x.highlight); const showHl = hl && hl !== clean(x.title);
+      return `<li class="item"><span class="t">${u ? `<a href="${u}">${t}</a>` : t}</span><span class="m">${x.path ? esc(clean(x.path)) + ' · ' : ''}${x.timestamp ? 'edited ' + esc(ago(Date.parse(x.timestamp))) : ''}</span>${showHl ? `<span class="s">${esc(hl)}</span>` : ''}</li>`;
+    }).join('') + '</ul>' : '<p class="empty">No Notion pages found.</p>';
+  } catch (e) { fail(sec, e, 'Notion', loadNotion); }
+}
+
+/* Google Drive */
+const kind = m => /document/.test(m) ? 'Doc' : /spreadsheet/.test(m) ? 'Sheet' : /presentation/.test(m) ? 'Slides' : /pdf/.test(m) ? 'PDF' : /image/.test(m) ? 'Image' : /video/.test(m) ? 'Video' : /folder/.test(m) ? 'Folder' : 'File';
+async function loadDrive() {
+  const sec = '#drive', b = $('#drive .body');
+  try {
+    const r = await call('Google Drive', 'list_recent_files', {pageSize: 6, excludeContentSnippets: true});
+    const f = r.payload?.files || [];
+    b.innerHTML = f.length ? '<ul class="list">' + f.map(x => {
+      const u = safeUrl(x.viewUrl), t = esc(clean(x.title || 'Untitled'));
+      const when = x.modifiedTime ? ago(Date.parse(x.modifiedTime)) : '';
+      return `<li class="item"><span class="t" style="overflow-wrap:anywhere">${u ? `<a href="${u}">${t}</a>` : t}</span><span class="m">${esc(kind(x.mimeType || ''))}${when ? ' · changed ' + esc(when) : ''}</span></li>`;
+    }).join('') + '</ul>' : '<p class="empty">No recent files.</p>';
+  } catch (e) { fail(sec, e, 'Google Drive', loadDrive); }
+}
+
+/* Zillow */
+const TOWNS = ['Paterson','Totowa','Verona','Hackensack','Bloomfield','Jersey City','Newark','Harrison','Irvington','East Orange'];
+async function loadHomes() {
+  const b = $('#homes-list');
+  try {
+    const r = await call('Zillow', 'zillow_property_search', {request: {
+      propertyFiltersRequest: {homeStatuses: ['forRent'], rentalMonthlyPayment: {max: 1300}, bedrooms: {max: 1}, petsRestrictions: ['cats']},
+      propertySearchRegionFiltersRequest: {propertySearchRegions: TOWNS.map(t => ({name: t + ', NJ', regionDisplayName: t}))}}});
+    const res = (r.payload?.results || []).map(x => x.result).filter(Boolean);
+    $('#homes-n').textContent = res.length; $('#homes-h').textContent = `${res.length} home${res.length === 1 ? '' : 's'} for rent`;
+    b.innerHTML = res.length ? res.map(h => {
+      const a = h.formattedAddress || {};
+      const rent = h.rental?.baseRent ?? h.price?.filteredPrice;
+      const beds = h.bedroomCount === 0 ? 'Studio' : h.bedroomCount ? h.bedroomCount + 'BR' : '';
+      const bits = [h.livingAreaSquareFeet ? h.livingAreaSquareFeet + ' sq ft' : '', h.rental?.listPriceIncludesRequiredMonthlyFees ? 'Fees included' : '', h.rental?.areApplicationsAccepted ? 'Apply on Zillow' : ''].filter(Boolean).join(' · ');
+      const u = safeUrl(h.homeDetailsPageUrl);
+      return `<article><div class="top"><span class="place">${esc(clean(a.city || ''))}</span><span class="price">${esc(money(+rent))}</span></div><div class="addr">${esc(clean(h.title || a.line1 || ''))}</div>${bits ? `<div class="note" style="font-size:13px">${esc(bits)}</div>` : ''}<div class="foot"><span>${esc(beds)} · Zillow</span>${u ? `<a href="${u}">View listing →</a>` : ''}</div></article>`;
+    }).join('') : '<p class="empty">No Zillow rentals match today.</p>';
+  } catch (e) { $('#homes-n').textContent = '!'; fail('#homes-list', e, 'Zillow', loadHomes); }
+}
+
+/* Indeed */
+function parseJobs(md, place) {
+  const out = []; let cur = null;
+  for (const raw of md.split('\n')) {
+    const line = raw.trim(); if (!line) continue;
+    const m = line.match(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/);
+    if (m && !/^(apply|view|link)/i.test(m[1])) { cur = {title: clean(m[1].replace(/\*\*/g, '')), url: m[2], info: [], place}; out.push(cur); continue; }
+    if (m && cur && !cur.url) { cur.url = m[2]; continue; }
+    if (cur) {
+      const t = clean(line.replace(/^[-*#>\s]+/, '').replace(/\*\*/g, ''));
+      if (!t) continue;
+      if (/\$|per hour|\/hr|a year|an hour/i.test(t) && !cur.pay) cur.pay = t.replace(/^(salary|pay)\s*:\s*/i, '');
+      else if (/^company\s*:/i.test(t)) cur.company = t.replace(/^company\s*:\s*/i, '');
+      else if (/^location\s*:/i.test(t)) cur.loc = t.replace(/^location\s*:\s*/i, '');
+      else if (cur.info.length < 2) cur.info.push(t);
+    }
+  }
+  return out;
+}
+async function loadJobs() {
+  const b = $('#jobs-list');
+  const runs = [{search: 'IT help desk', location: 'Woodland Park, NJ', tag: 'nj'}, {search: 'IT support', location: 'New York, NY', tag: 'ny'}];
+  const all = [], errs = [];
+  for (const s of runs) {
+    try {
+      const r = await call('Indeed', 'search_jobs', {search: s.search, location: s.location, country_code: 'US'});
+      const md = typeof r.payload === 'string' ? r.payload : textOf(r);
+      all.push(...parseJobs(md, s));
+    } catch (e) { errs.push(e); }
+  }
+  const nj = all.filter(j => j.place.tag === 'nj').length, ny = all.length - nj;
+  $('#jobs-n').textContent = errs.length === runs.length ? '!' : all.length;
+  $('#jobs-h').textContent = `${all.length} job${all.length === 1 ? '' : 's'}`;
+  $('#jobs-chips').innerHTML = `<span class="on">${nj} in North Jersey</span><span>${ny} in NYC</span>`;
+  b.innerHTML = all.map(j => {
+    const u = safeUrl(j.url);
+    return `<article><div class="top"><span class="place" style="color:var(${j.place.tag === 'nj' ? '--teal' : '--ny'})">${esc(j.loc || j.place.location)}</span><span style="font-size:13px;font-weight:700;text-align:right">${esc(j.pay || '')}</span></div><div class="addr">${u ? `<a href="${u}" style="color:inherit">${esc(j.title)}</a>` : esc(j.title)}</div>${j.company ? `<div style="font-size:13px;font-weight:600;color:var(--soft)">${esc(j.company)}</div>` : ''}${j.info.length ? `<div class="note" style="font-size:13px">${esc(j.info.join(' · '))}</div>` : ''}<div style="display:flex;justify-content:flex-end">${u ? `<a href="${u}" style="font-size:13px;font-weight:700;padding:8px 0 4px 12px">View job →</a>` : ''}</div></article>`;
+  }).join('') || (errs.length ? '' : '<p class="empty">No new Indeed results today.</p>');
+  if (errs.length) { const d = document.createElement('div'); b.appendChild(d); d.id = 'jobs-err'; fail('#jobs-err', errs[0], 'Indeed', loadJobs); }
+}
+
+/* run */
+async function loadAll() {
+  $('#stamp').textContent = 'Loading…';
+  latest = 0;
+  await Promise.allSettled([loadCal(), loadMail(), loadMkt(), loadNotion(), loadDrive(), loadHomes(), loadJobs()]);
+  $('#stamp').textContent = latest ? `Live from your connectors · updated ${ago(latest)} (${fmtTime(new Date(latest))})` : 'Live data unavailable';
+}
+$('#refresh').addEventListener('click', async () => { if (!mcp) return; fresh = true; try { await loadAll(); } finally { fresh = false; } });
+
+function offline() {
+  $('#nomcp').hidden = false; $('#stamp').textContent = 'Not connected'; $('#refresh').hidden = true;
+  const msg = {'#cal': "Today's and tomorrow's events from Google Calendar.", '#mail': 'New inbox threads from the last 24 hours, with promotions set aside.', '#mkt': 'SPY, QQQ and DIA, the biggest movers on your watchlist, and your open positions.', '#notion': 'Your most recent Notion pages and to-dos.', '#drive': 'Files you touched lately in Google Drive.'};
+  for (const [k, v] of Object.entries(msg)) $(k + ' .body').innerHTML = `<p class="empty">${esc(v)}</p>`;
+  $('#homes-list').innerHTML = '<p class="empty">Zillow rentals load here when connected.</p>';
+  $('#jobs-list').innerHTML = '<p class="empty">Indeed jobs load here when connected.</p>';
+}
+
+(async () => {
+  try { mcp = await window.claude?.use?.('mcp'); } catch { mcp = null; }
+  if (!mcp) return offline();
+  loadAll();
+})();
+}
+</script>
+</body>
+</html>

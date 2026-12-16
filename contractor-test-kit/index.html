@@ -1,0 +1,51 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>ContRACtor Test Kit</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one narrow column — what the kit does, how to run it, then the file list as a table. */
+:root{
+  --bg:#f5f6f4; --surface:#ffffff; --fg:#1d2321; --dim:#5b6661; --line:#d9ddd9; --accent:#a3161c; --code:#eef0ed;
+  --sans:"IBM Plex Sans",ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --bg:#141816; --surface:#1c211f; --fg:#e7ebe8; --dim:#9aa59f; --line:#2e3532; --accent:#ff8a80; --code:#232a27; color-scheme:dark } }
+:root[data-theme="dark"]{ --bg:#141816; --surface:#1c211f; --fg:#e7ebe8; --dim:#9aa59f; --line:#2e3532; --accent:#ff8a80; --code:#232a27; color-scheme:dark }
+body{background:var(--bg);color:var(--fg);font:15px/1.55 var(--sans);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 48px}
+main{max-width:760px;margin:0 auto;display:grid;gap:22px}
+h1{font-size:24px;margin:0;text-wrap:balance} h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 0 8px}
+p{margin:0;max-width:65ch} .lead{color:var(--dim)}
+.k{color:var(--accent);font-weight:600}
+pre{margin:0;background:var(--code);border:1px solid var(--line);border-radius:6px;padding:12px;overflow-x:auto;font:13px/1.5 var(--mono)}
+code{font-family:var(--mono);font-size:.92em;background:var(--code);padding:1px 4px;border-radius:3px}
+.tw{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px}
+table{width:100%;border-collapse:collapse;font-size:14px} th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)} tr:last-child td{border-bottom:0}
+td:first-child{font-family:var(--mono);font-size:13px;white-space:nowrap}
+.note{font-size:13px;color:var(--dim)}
+</style>
+<main>
+  <header><h1>ContRACtor Test Kit</h1><p class="lead">The checks behind the daily ContRACtor review. Private: it names the HSI territories, so keep it out of public repositories. It holds no customer records.</p></header>
+  <section><h2>Run every check</h2>
+    <pre>bash run_daily.sh live.html previous.html</pre>
+    <p class="note" style="margin-top:8px">Needs Node and Playwright (both are in Claude Code cloud sessions). The first run fetches SheetJS 0.18.5 and axe-core 4.10.2 from npm. A rule failure exits non-zero.</p></section>
+  <section><h2>Files</h2><div class="tw"><table>
+    <thead><tr><th>File</th><th>Checks</th></tr></thead>
+    <tbody>
+      <tr><td>run_daily.sh</td><td>Runs everything below and prints one summary</td></tr>
+      <tr><td>ranking_stress_test.js</td><td>12 ranking rules for each of the 7 territories, plus phone coverage against the <span class="k">95%</span> target</td></tr>
+      <tr><td>a11y_audit.js</td><td>WCAG 2.1 AA audit (axe-core) of all four tabs, phone and desktop, light and dark</td></tr>
+      <tr><td>a11y_contrast.js</td><td>Which elements fail contrast, with their colors and ratio</td></tr>
+      <tr><td>perf2.js · t4.js</td><td>Tap speed; startup time with the CPU slowed 4×</td></tr>
+      <tr><td>phone_gap.js</td><td>Accounts without a phone, by report</td></tr>
+      <tr><td>t11.js</td><td>Every account and export column compared with the previous version</td></tr>
+      <tr><td>t2 · t5 · t6 · t9 · t10 · t13</td><td>Offline start, tax, calling hours, Escape, retry rhythm, search, office leads, paging, visible version</td></tr>
+      <tr><td>t15.js</td><td>Which accounts are in the previous version's export but not this one's, by lane and territory</td></tr>
+      <tr><td>t12.js</td><td>Contact-list round trip with made-up 555-01xx numbers</td></tr>
+      <tr><td>test.csv</td><td>A tiny sample file for the offline upload check</td></tr>
+      <tr><td>Stress_Test_Prompts.md</td><td>The ten stress-test prompts to run by hand</td></tr>
+    </tbody></table></div></section>
+  <p class="note">Last run 11/23/2026 against v0.43 (6,752 accounts): 70 of 80 ranking checks pass. 5 of the misses are stale R10 checks, 4 are R3 checks displaced by the hidden Save lane, and 1 is the R9 tie. The test hook now anchors on the end of the main script, after the v0.42 Home Walk wrapper. Tests no longer assume a data size. To test a version whose reports sit beside the page in saved-reports.json, put that file's contents into the page's savedReports block in a local copy first.</p>
+</main>
+
+</body></html>
