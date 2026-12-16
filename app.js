@@ -130,57 +130,124 @@ function outline(mask, w, h, pxM, detail) {
   let P = dp(raw, eps); if (P.length >= 4) P = square(P);
   return { px: P, ft: P.map(p => [p[0] * pxM * M2FT, p[1] * pxM * M2FT]) };
 }
-window.__am = { blob, trace, dp, square, outline, perim, area, inset }; // for testing
+window.__am = { blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
 
-// ---- drawing ----
-function draw(res) {
-  const c = $('cv'), { w, h } = res.rgb, x = c.getContext('2d');
-  c.width = w; c.height = h;
-  const img = x.createImageData(w, h), [R, G, B] = res.rgb.bands;
+// ---- picture + editable outline ----
+// S holds the live outline in image pixels. Edges flagged false in S.gut have no gutter (gable ends, porches).
+let S = null, base = null, mode = 'move', drag = null, meas = null, lastTap = { t: 0, i: -1 };
+const ftOf = d => d * S.f; // image pixels -> feet
+const sideFt = i => { const P = S.P, q = P[(i + 1) % P.length]; return ftOf(Math.hypot(q[0] - P[i][0], q[1] - P[i][1])) };
+function setup(res) {
+  const c = $('cv'), { w, h } = res.rgb; c.width = w; c.height = h;
+  base = document.createElement('canvas'); base.width = w; base.height = h;
+  const bx = base.getContext('2d'), img = bx.createImageData(w, h), [R, G, B] = res.rgb.bands;
   for (let i = 0; i < w * h; i++) { img.data[i * 4] = R[i]; img.data[i * 4 + 1] = G ? G[i] : R[i]; img.data[i * 4 + 2] = B ? B[i] : R[i]; img.data[i * 4 + 3] = 255 }
-  x.putImageData(img, 0, 0);
-  if (!res.ol) return;
-  const k = res.rgb.w / res.mw; // mask and rgb can differ in size
-  const P = res.ol.px.map(p => [p[0] * k, p[1] * k]), S = inset(P, OVER / M2FT / res.rgb.px);
-  const path = (Q, col, wd, dash) => { x.beginPath(); Q.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.setLineDash(dash || []); x.lineWidth = wd; x.strokeStyle = col; x.stroke() };
-  path(S, '#ffffff', Math.max(2, w / 300), [w / 80, w / 120]); path(P, '#4cd07d', Math.max(3, w / 200));
-  x.setLineDash([]); x.font = '700 ' + Math.round(w / 38) + 'px Inter,system-ui,sans-serif'; x.textAlign = 'center'; x.lineWidth = Math.max(3, w / 160); x.strokeStyle = '#0b0d0f'; x.fillStyle = '#ffd166';
-  const ft = res.ol.ft;
-  P.forEach((p, i) => { const q = P[(i + 1) % P.length], L = Math.hypot(ft[(i + 1) % ft.length][0] - ft[i][0], ft[(i + 1) % ft.length][1] - ft[i][1]); if (L < 4) return; const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2; x.strokeText(fmtL(L), mx, my); x.fillText(fmtL(L), mx, my) });
+  bx.putImageData(img, 0, 0);
+  const k = w / res.mw;
+  S = { res, f: res.rgb.px * M2FT, P: res.ol ? res.ol.px.map(p => [p[0] * k, p[1] * k]) : [], orig: null, gut: [] };
+  S.gut = S.P.map(() => true); S.orig = { P: S.P.map(p => p.slice()), gut: S.gut.slice() };
+  meas = null; setMode('move');
 }
+function draw() {
+  const c = $('cv'), x = c.getContext('2d'), w = c.width, P = S.P, n = P.length, u = w / ((c.getBoundingClientRect().width) || w); // u = 1 css px, so marks stay finger-sized
+  x.setLineDash([]); x.drawImage(base, 0, 0);
+  if (n >= 3) {
+    const W = inset(P, OVER / S.f);
+    x.beginPath(); W.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath();
+    x.setLineDash([8 * u, 5 * u]); x.lineWidth = 2 * u; x.strokeStyle = '#ffffff'; x.stroke();
+    for (let i = 0; i < n; i++) {
+      const p = P[i], q = P[(i + 1) % n];
+      x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]);
+      x.setLineDash(S.gut[i] ? [] : [6 * u, 4 * u]); x.lineWidth = 3.5 * u; x.strokeStyle = S.gut[i] ? '#4cd07d' : '#ff9f43'; x.stroke();
+    }
+    x.setLineDash([]); x.font = '700 ' + Math.round(13 * u) + 'px Inter,system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    for (let i = 0; i < n; i++) {
+      const p = P[i], q = P[(i + 1) % n], L = sideFt(i); if (L < 4) continue;
+      const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, t = fmtL(L);
+      x.lineWidth = 3 * u; x.strokeStyle = '#0b0d0f'; x.strokeText(t, mx, my - 9 * u); x.fillStyle = S.gut[i] ? '#ffd166' : '#ffb27a'; x.fillText(t, mx, my - 9 * u);
+      if (mode === 'move') { x.beginPath(); x.arc(mx, my, 4 * u, 0, 7); x.fillStyle = 'rgba(255,255,255,.75)'; x.fill() }
+    }
+    if (mode === 'move') P.forEach(p => { x.beginPath(); x.arc(p[0], p[1], 6 * u, 0, 7); x.fillStyle = '#4cd07d'; x.fill(); x.lineWidth = 2 * u; x.strokeStyle = '#0b0d0f'; x.stroke() });
+  }
+  if (meas) {
+    const [a, b] = meas, L = ftOf(Math.hypot(b[0] - a[0], b[1] - a[1]));
+    x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.setLineDash([]); x.lineWidth = 3 * u; x.strokeStyle = '#5ab0ff'; x.stroke();
+    [a, b].forEach(p => { x.beginPath(); x.arc(p[0], p[1], 4 * u, 0, 7); x.fillStyle = '#5ab0ff'; x.fill() });
+    const t = fmtL(L); x.font = '800 ' + Math.round(16 * u) + 'px Inter,system-ui,sans-serif'; x.lineWidth = 4 * u; x.strokeStyle = '#0b0d0f';
+    x.strokeText(t, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 14 * u); x.fillStyle = '#9fd0ff'; x.fillText(t, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 14 * u);
+  }
+}
+function setMode(m) {
+  mode = m; ['move', 'gut', 'meas'].forEach(k => { const b = $('m-' + k); if (b) b.setAttribute('aria-pressed', String(k === m)) });
+  $('modehint').textContent = { move: 'Drag a green corner to fix the outline. Drag a white dot to add a corner. Double-tap a corner to remove it.', gut: 'Tap a roof edge to switch it between gutter (green) and no gutter (orange, like a gable end).', meas: 'Drag anywhere on the picture to measure a distance in feet.' }[m];
+  if (m !== 'meas') meas = null; if (S) draw();
+}
+function pt(e) { const c = $('cv'), r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height] }
+function tol() { const c = $('cv'); return 22 * c.width / c.getBoundingClientRect().width } // ~22 css px, finger-sized
+function segDist(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy) }
+function nearCorner(p) { let bi = -1, bd = tol(); S.P.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; bi = i } }); return bi }
+function nearEdge(p, mid) { let bi = -1, bd = tol(); const P = S.P; P.forEach((a, i) => { const b = P[(i + 1) % P.length], d = mid ? Math.hypot((a[0] + b[0]) / 2 - p[0], (a[1] + b[1]) / 2 - p[1]) : segDist(p, a, b); if (d < bd) { bd = d; bi = i } }); return bi }
+function down(e) {
+  if (!S) return; const p = pt(e);
+  if (mode === 'meas') { meas = [p, p]; drag = { meas: true } }
+  else if (mode === 'gut') { const i = nearEdge(p, false); if (i >= 0) { S.gut[i] = !S.gut[i]; changed() } return }
+  else {
+    let i = nearCorner(p);
+    if (i >= 0) {
+      const now = Date.now();
+      if (lastTap.i === i && now - lastTap.t < 350 && S.P.length > 3) { S.P.splice(i, 1); S.gut.splice(i === 0 ? S.gut.length - 1 : i - 1, 1); lastTap = { t: 0, i: -1 }; changed(); return }
+      lastTap = { t: now, i }; drag = { i };
+    } else if ((i = nearEdge(p, true)) >= 0) { S.P.splice(i + 1, 0, p); S.gut.splice(i + 1, 0, S.gut[i]); drag = { i: i + 1 } }
+    else return;
+  }
+  $('cv').setPointerCapture(e.pointerId); e.preventDefault(); draw();
+}
+function move(e) {
+  if (!drag) return; const p = pt(e), c = $('cv'); p[0] = Math.max(0, Math.min(c.width, p[0])); p[1] = Math.max(0, Math.min(c.height, p[1]));
+  if (drag.meas) meas[1] = p; else S.P[drag.i] = p; draw(); e.preventDefault();
+}
+function up() { if (!drag) return; const was = drag; drag = null; if (was.meas) { if (Math.hypot(meas[1][0] - meas[0][0], meas[1][1] - meas[0][1]) < 2) meas = null; draw() } else changed() }
+function changed() { draw(); report() }
+function resetOutline() { S.P = S.orig.P.map(p => p.slice()); S.gut = S.orig.gut.slice(); changed(); status('Outline reset to Google\'s.') }
 
-function report(res) {
-  const ft = res.ol ? res.ol.ft : null, roofLF = ft ? perim(ft) : 0, roofSF = ft ? area(ft) : 0;
-  const S = ft ? inset(ft, OVER) : null, wallLF = S ? perim(S) : 0, wallSF = S ? area(S) : 0;
+function report() {
+  const res = S.res, n = S.P.length, ft = n >= 3 ? S.P.map(p => [ftOf(p[0]), ftOf(p[1])]) : null;
+  const roofLF = ft ? perim(ft) : 0, roofSF = ft ? area(ft) : 0, sides = ft ? S.P.map((_, i) => sideFt(i)) : [];
+  const gutLF = sides.reduce((t, L, i) => t + (S.gut[i] ? L : 0), 0), noGut = sides.filter((L, i) => !S.gut[i]).length;
+  const W = ft ? inset(ft, OVER) : null, wallLF = W ? perim(W) : 0, wallSF = W ? area(W) : 0;
   const sp = res.bi.solarPotential || {}, whole = sp.wholeRoofStats || {}, segs = sp.roofSegmentStats || [];
   const slopeSF = (whole.areaMeters2 || 0) * M2SQFT, groundSF = (whole.groundAreaMeters2 || 0) * M2SQFT;
   const pitch = segs.length ? segs.reduce((t, s) => t + (s.pitchDegrees || 0) * ((s.stats && s.stats.areaMeters2) || 0), 0) / Math.max(1, segs.reduce((t, s) => t + ((s.stats && s.stats.areaMeters2) || 0), 0)) : 0;
   const rise = pitch ? Math.round(Math.tan(pitch * Math.PI / 180) * 12) : 0;
-  last = { label: res.label, roofLF, roofSF, wallLF, wallSF, slopeSF, groundSF, pitch, rise, segs: segs.length, date: res.bi.imageryDate, q: res.bi.imageryQuality, sides: ft ? ft.map((p, i) => { const q = ft[(i + 1) % ft.length]; return Math.hypot(q[0] - p[0], q[1] - p[1]) }) : [] };
+  const edited = JSON.stringify(S.P) !== JSON.stringify(S.orig.P);
+  last = { label: res.label, roofLF, gutLF, noGut, roofSF, wallLF, wallSF, slopeSF, groundSF, pitch, rise, segs: segs.length, date: res.bi.imageryDate, q: res.bi.imageryQuality, sides, edited };
   const d = last.date ? [last.date.month, last.date.day, last.date.year].filter(Boolean).join('/') : '';
   $('out').innerHTML =
     '<h2>' + esc(res.label) + '</h2>' +
-    '<div class="kpis"><div><b>' + n0(roofLF) + '</b><small>Roof edge / gutter LF</small></div><div><b>' + n0(wallLF) + '</b><small>Structure LF (est.)</small></div><div><b>' + n0(wallSF) + '</b><small>Structure sq ft (est.)</small></div></div>' +
+    '<div class="kpis"><div><b>' + n0(gutLF) + '</b><small>Gutter LF' + (noGut ? ' (' + noGut + ' edge' + (noGut > 1 ? 's' : '') + ' without)' : '') + '</small></div><div><b>' + n0(wallLF) + '</b><small>Structure LF (est.)</small></div><div><b>' + n0(wallSF) + '</b><small>Structure sq ft (est.)</small></div></div>' +
     '<table><tbody>' +
+    '<tr><td>Roof edge, all sides</td><td>' + n0(roofLF) + ' LF</td></tr>' +
     '<tr><td>Roof footprint (from above)</td><td>' + n0(roofSF) + ' sq ft</td></tr>' +
     (groundSF ? '<tr><td>Google\'s roof footprint</td><td>' + n0(groundSF) + ' sq ft</td></tr>' : '') +
     (slopeSF ? '<tr><td>Sloped roof surface</td><td>' + n0(slopeSF) + ' sq ft</td></tr>' : '') +
     (pitch ? '<tr><td>Average pitch</td><td>about ' + rise + '/12 (' + Math.round(pitch) + '°), ' + last.segs + ' roof planes</td></tr>' : '') +
-    (last.sides.length ? '<tr><td>Sides, roof edge</td><td>' + last.sides.filter(s => s >= 1).map(fmtL).join(', ') + '</td></tr>' : '') +
+    (sides.length ? '<tr><td>Sides, roof edge</td><td>' + sides.filter(s => s >= 1).map(fmtL).join(', ') + '</td></tr>' : '') +
     '<tr><td>Imagery</td><td>' + esc([d, last.q ? last.q.toLowerCase() + ' quality' : ''].filter(Boolean).join(', ')) + '</td></tr>' +
+    '<tr><td>Outline</td><td>' + (edited ? 'Fixed by hand' : 'As Google traced it') + '</td></tr>' +
     '</tbody></table>' +
-    '<p class="hint">Green = roof edge (drip line, where gutters hang). Dashed white = structure, estimated ' + OVER + ' ft inside the roof edge. Check one wall on site.</p>' +
+    '<p class="hint">Green = roof edge with gutter. Orange dashed = no gutter. Dashed white = structure, estimated ' + OVER + ' ft inside the roof edge. Check one wall on site.</p>' +
     '<div class="row"><button class="pri" id="copy">Copy for the notes</button><button id="copyimg">Copy picture</button></div>';
   $('copy').onclick = copyNotes; $('copyimg').onclick = copyPic;
 }
 function notesText() {
   const L = last; if (!L) return '';
-  return [L.label, 'Roof edge / gutter: ' + n0(Math.ceil(L.roofLF - .05)) + ' LF', 'Structure (est. ' + OVER + ' ft inside roof edge): ' + n0(Math.ceil(L.wallLF - .05)) + ' LF', 'Structure sq ft (est.): ' + n0(L.wallSF), 'Roof footprint: ' + n0(L.roofSF) + ' sq ft']
-    .concat(L.slopeSF ? ['Sloped roof surface: ' + n0(L.slopeSF) + ' sq ft'] : [], L.pitch ? ['Average pitch: about ' + L.rise + '/12'] : [], ['Source: Google Solar API roof data. Verify on site.']).join('\n');
+  const up = v => n0(Math.ceil(v - .05));
+  return [L.label, 'Gutters: ' + up(L.gutLF) + ' LF' + (L.noGut ? ' (' + L.noGut + ' roof edge' + (L.noGut > 1 ? 's' : '') + ' without gutter)' : ''), 'Roof edge, all sides: ' + up(L.roofLF) + ' LF', 'Structure (est. ' + OVER + ' ft inside roof edge): ' + up(L.wallLF) + ' LF', 'Structure sq ft (est.): ' + n0(L.wallSF), 'Roof footprint: ' + n0(L.roofSF) + ' sq ft']
+    .concat(L.slopeSF ? ['Sloped roof surface: ' + n0(L.slopeSF) + ' sq ft'] : [], L.pitch ? ['Average pitch: about ' + L.rise + '/12'] : [], ['Source: Google Solar API roof data' + (L.edited ? ', outline adjusted by hand' : '') + '. Verify on site.']).join('\n');
 }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); return true } catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy') } catch (x) {} a.remove(); return ok } }
 async function copyNotes() { status(await copyText(notesText()) ? 'Copied. Paste or type these into Notes Builder.' : 'Copy was blocked.') }
-async function copyPic() { try { const b = await new Promise(r => $('cv').toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); status('Picture copied.') } catch (e) { status('This browser blocked copying the picture. Take a screenshot instead.', true) } }
+async function copyPic() { const m = mode, keep = meas; mode = 'pic'; draw(); try { const b = await new Promise(r => $('cv').toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); status('Picture copied.') } catch (e) { status('This browser blocked copying the picture. Take a screenshot instead.', true) } mode = m; meas = keep; draw() }
 
 let busy = false;
 async function run(e) {
@@ -199,7 +266,7 @@ async function run(e) {
     status('Tracing the roof…');
     const ol = outline(mk.bands[0], mk.w, mk.h, mk.px, $('detail').value);
     const res = { label: g.label, bi, rgb, mw: mk.w, ol };
-    $('cvwrap').hidden = false; draw(res); report(res);
+    $('cvwrap').hidden = false; setup(res); draw(); if (ol) report();
     status(ol ? 'Done. Check the outline against the picture.' : 'Couldn\'t trace this roof. Use the Property graph by hand.', !ol);
   } catch (err) { status(err.message || 'Something went wrong.', true) }
   finally { busy = false; $('go').disabled = false }
@@ -207,6 +274,9 @@ async function run(e) {
 
 $('f').addEventListener('submit', run);
 $('keyf').addEventListener('submit', e => { e.preventDefault(); const v = $('keyin').value.trim(); if (!v) return; key = v; try { localStorage.setItem(KEYK, v) } catch (x) {} $('keyin').value = ''; showKey(false); status('Key saved on this device.') });
+['move', 'gut', 'meas'].forEach(k => $('m-' + k).onclick = () => setMode(k));
+$('reset').onclick = () => S && resetOutline();
+const cv = $('cv'); cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 $('chkey').onclick = () => showKey(true);
 $('forget').onclick = () => { key = ''; try { localStorage.removeItem(KEYK) } catch (x) {} showKey(true) };
 showKey(!key);

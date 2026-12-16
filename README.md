@@ -6,3 +6,9 @@ Type an address and get the roof edge (gutter line) in linear feet, the estimate
 - Restrict the key in Google Cloud to: Geocoding API and Solar API, and to the website address this page is served from.
 - Structure is estimated 1.25 ft inside the roof edge; verify one wall on site.
 - `vendor/geotiff-2.1.3.js` is geotiff.js (MIT, see `vendor/geotiff-LICENSE`).
+
+## Fixing the result
+
+- **Fix corners:** drag a green corner; drag a white dot on an edge to add a corner; double-tap a corner to remove it. **Reset** goes back to Google's outline.
+- **Gutters on/off:** tap a roof edge to mark it as having no gutter (orange dashed), such as a gable end. Gutter LF counts only the green edges.
+- **Measure:** drag on the picture to read a distance in feet.
