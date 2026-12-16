@@ -236,8 +236,37 @@ function report() {
     '<tr><td>Outline</td><td>' + (edited ? 'Fixed by hand' : 'As Google traced it') + '</td></tr>' +
     '</tbody></table>' +
     '<p class="hint">Green = roof edge with gutter. Orange dashed = no gutter. Dashed white = structure, estimated ' + OVER + ' ft inside the roof edge. Check one wall on site.</p>' +
-    '<div class="row"><button class="pri" id="copy">Copy for the notes</button><button id="copyimg">Copy picture</button></div>';
+    '<div class="row"><button class="pri" id="copy">Copy for the notes</button><button id="copyimg">Copy picture</button></div>' +
+    '<div class="card test"><h2>Check against your own number</h2><label class="hint" for="hand">Your structure LF for this house (from your graph)</label>' +
+    '<div class="row"><input id="hand" type="number" inputmode="decimal" min="1" step="any" placeholder="e.g. 148" style="flex:1 1 8em"><button id="savetest">Save to test list</button></div>' +
+    '<p id="diff" class="hint" aria-live="polite"></p><div id="tests"></div></div>';
   $('copy').onclick = copyNotes; $('copyimg').onclick = copyPic;
+  const h = $('hand'), prev = tests().find(t => t.label === last.label); if (prev) h.value = prev.hand;
+  h.oninput = showDiff; $('savetest').onclick = saveTest; showDiff(); showTests();
+}
+// ---- test list: compares auto structure LF with Devon's hand-measured LF, kept only in this browser ----
+const TESTK = 'am-tests';
+function tests() { try { return JSON.parse(localStorage.getItem(TESTK)) || [] } catch (e) { return [] } }
+function pct(auto, hand) { return (auto - hand) / hand * 100 }
+function showDiff() {
+  const v = parseFloat($('hand').value), d = $('diff'); if (!(v > 0) || !last) { d.textContent = ''; return }
+  const a = last.wallLF, p = pct(a, v);
+  d.textContent = 'Auto ' + n0(a) + ' LF vs yours ' + n0(v) + ' LF: ' + (a >= v ? '+' : '') + n0(a - v) + ' LF (' + (p >= 0 ? '+' : '') + p.toFixed(1) + '%).';
+}
+function saveTest() {
+  const v = parseFloat($('hand').value); if (!(v > 0) || !last) { status('Type your structure LF first.', true); return }
+  const L = tests().filter(t => t.label !== last.label);
+  L.push({ label: last.label, hand: v, wall: Math.round(last.wallLF * 10) / 10, roof: Math.round(last.roofLF), sf: Math.round(last.wallSF), edited: last.edited });
+  try { localStorage.setItem(TESTK, JSON.stringify(L)) } catch (e) {}
+  status('Saved to the test list on this device.'); showTests();
+}
+function testText() { return tests().map(t => t.label + ' | yours ' + t.hand + ' LF | auto structure ' + t.wall + ' LF (' + (pct(t.wall, t.hand) >= 0 ? '+' : '') + pct(t.wall, t.hand).toFixed(1) + '%) | roof edge ' + t.roof + ' LF | ' + t.sf + ' sq ft' + (t.edited ? ' | outline fixed by hand' : '')).join('\n') }
+function showTests() {
+  const L = tests(), el = $('tests'); if (!el) return; if (!L.length) { el.innerHTML = ''; return }
+  el.innerHTML = '<table><tbody>' + L.map(t => { const p = pct(t.wall, t.hand); return '<tr><td>' + esc(t.label) + '</td><td>' + n0(t.wall) + ' vs ' + n0(t.hand) + ' (' + (p >= 0 ? '+' : '') + p.toFixed(1) + '%)</td></tr>' }).join('') + '</tbody></table>' +
+    '<div class="row"><button id="copytests">Copy test list</button><button id="cleartests">Clear list</button></div>';
+  $('copytests').onclick = async () => status(await copyText(testText()) ? 'Test list copied. Paste it to Claude.' : 'Copy was blocked.', false);
+  $('cleartests').onclick = () => { try { localStorage.removeItem(TESTK) } catch (e) {} showTests() };
 }
 function notesText() {
   const L = last; if (!L) return '';
