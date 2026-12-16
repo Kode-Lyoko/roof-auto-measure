@@ -57,6 +57,20 @@ function utmToLL(E, N, zone, south) {
   const lng = (D - (1 + 2 * T1 + C1) * D ** 3 / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * ep2 + 24 * T1 * T1) * D ** 5 / 120) / c1;
   return { lat: lat * 180 / Math.PI, lng: (zone - 1) * 6 - 180 + 3 + lng * 180 / Math.PI };
 }
+function llToUtm(lat, lng, zone) {
+  const a = 6378137, f = 1 / 298.257223563, e2 = f * (2 - f), ep2 = e2 / (1 - e2), k0 = 0.9996, r = Math.PI / 180;
+  const p = lat * r, l0 = ((zone - 1) * 6 - 180 + 3) * r, N = a / Math.sqrt(1 - e2 * Math.sin(p) ** 2), T = Math.tan(p) ** 2, C = ep2 * Math.cos(p) ** 2, A = Math.cos(p) * (lng * r - l0);
+  const M = a * ((1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 ** 3 / 256) * p - (3 * e2 / 8 + 3 * e2 * e2 / 32 + 45 * e2 ** 3 / 1024) * Math.sin(2 * p) + (15 * e2 * e2 / 256 + 45 * e2 ** 3 / 1024) * Math.sin(4 * p) - (35 * e2 ** 3 / 3072) * Math.sin(6 * p));
+  const E = k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * A ** 5 / 120) + 500000;
+  let Nn = k0 * (M + N * Math.tan(p) * (A * A / 2 + (5 - T + 9 * C + 4 * C * C) * A ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * A ** 6 / 720));
+  if (lat < 0) Nn += 10000000; return [E, Nn];
+}
+function ll2px(ll, res) { // inverse of px2ll, in rgb-image pixels
+  const g = res.rgb.geo;
+  if (g) { const [E, N] = llToUtm(ll.lat, ll.lng, g.zone); return [(E - g.ox) / g.rx - .5, (N - g.oy) / g.ry - .5] }
+  const c = res.center, m = res.rgb.px;
+  return [res.rgb.w / 2 + (ll.lng - c.lng) * 111320 * Math.cos(c.lat * Math.PI / 180) / m, res.rgb.h / 2 - (ll.lat - c.lat) * 111320 / m];
+}
 function px2ll(p, res) { // p in rgb-image pixels
   const g = res.rgb.geo;
   if (g) return utmToLL(g.ox + (p[0] + .5) * g.rx, g.oy + (p[1] + .5) * g.ry, g.zone, g.south);
@@ -66,13 +80,45 @@ function px2ll(p, res) { // p in rgb-image pixels
 
 // ---- outline from the roof mask ----
 // Keep the rooftop blob at (or nearest to) the middle of the image: that's the building Google picked.
-function blob(mask, w, h) {
-  const cx = w >> 1, cy = h >> 1; let seed = -1, bd = 1e9;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (mask[y * w + x]) { const d = (x - cx) ** 2 + (y - cy) ** 2; if (d < bd) { bd = d; seed = y * w + x } }
-  if (seed < 0) return null;
+// Neighbouring roofs often touch in Google's roof mask (close or attached houses, overhanging eaves), so a plain
+// flood fill can swallow two houses. So: only look inside Google's own box for the chosen building (clip), cut thin
+// bridges by shrinking the mask before picking the middle roof, then grow it back inside the original mask.
+function fill(mask, w, h, seed) {
   const out = new Uint8Array(w * h), st = [seed]; out[seed] = 1; let n = 0;
   while (st.length) { const i = st.pop(); n++; const x = i % w, y = (i / w) | 0;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const j = Y * w + X; if (mask[j] && !out[j]) { out[j] = 1; st.push(j) } } }
+  return { out, n };
+}
+function grow(m, w, h, r, shrink) { // square erode (shrink) or dilate by r pixels, separable
+  const t = new Uint8Array(w * h), o = new Uint8Array(w * h), want = shrink ? 0 : 1;
+  for (let y = 0; y < h; y++) { let run = -1e9; const row = y * w; // horizontal pass via distance to nearest "want" pixel
+    const L = new Int32Array(w); for (let x = 0; x < w; x++) { if (m[row + x] === want) run = x; L[x] = x - run }
+    run = 1e9; for (let x = w - 1; x >= 0; x--) { if (m[row + x] === want) run = x; const d = Math.min(L[x], run - x); t[row + x] = d <= r ? want : 1 - want } }
+  for (let x = 0; x < w; x++) { let run = -1e9; const L = new Int32Array(h);
+    for (let y = 0; y < h; y++) { if (t[y * w + x] === want) run = y; L[y] = y - run }
+    run = 1e9; for (let y = h - 1; y >= 0; y--) { if (t[y * w + x] === want) run = y; const d = Math.min(L[y], run - y); o[y * w + x] = d <= r ? want : 1 - want } }
+  return o;
+}
+function blob(mask0, w, h, clip, cut) {
+  let mask = mask0;
+  if (clip) { mask = new Uint8Array(w * h); const x0 = Math.max(0, Math.floor(clip[0])), y0 = Math.max(0, Math.floor(clip[1])), x1 = Math.min(w - 1, Math.ceil(clip[2])), y1 = Math.min(h - 1, Math.ceil(clip[3]));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) mask[y * w + x] = mask0[y * w + x] ? 1 : 0 }
+  const cx = clip ? (clip[0] + clip[2]) / 2 : w >> 1, cy = clip ? (clip[1] + clip[3]) / 2 : h >> 1;
+  const near = m => { let seed = -1, bd = 1e18; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (m[y * w + x]) { const d = (x - cx) ** 2 + (y - cy) ** 2; if (d < bd) { bd = d; seed = y * w + x } } return seed };
+  let seed = near(mask); if (seed < 0) return null;
+  let { out, n } = fill(mask, w, h, seed);
+  if (cut > 0) { // cut bridges narrower than about 2*cut pixels, then keep only the roof nearest the middle
+    const er = grow(mask, w, h, cut, true), s2 = near(er);
+    if (s2 >= 0) {
+      const core = fill(er, w, h, s2).out, other = new Uint8Array(w * h); let any = 0;
+      for (let i = 0; i < w * h; i++) if (er[i] && !core[i] && out[i]) { other[i] = 1; any = 1 }
+      if (any) { // another roof hangs off this one: drop the parts that belong to it
+        const mine = grow(core, w, h, cut + 1, false), theirs = grow(other, w, h, cut + 1, false), m2 = new Uint8Array(w * h);
+        for (let i = 0; i < w * h; i++) m2[i] = out[i] && (mine[i] || !theirs[i]) && !(theirs[i] && !mine[i]) ? 1 : 0;
+        const s3 = m2[s2] ? s2 : near(m2); if (s3 >= 0) { const r = fill(m2, w, h, s3); if (r.n > n * 0.2) { out = r.out; n = r.n } }
+      }
+    }
+  }
   // fill small holes (vents, skylights) so the edge is the outside only
   const outside = new Uint8Array(w * h), q = [];
   for (let x = 0; x < w; x++) { q.push(x, (h - 1) * w + x) } for (let y = 0; y < h; y++) { q.push(y * w, y * w + w - 1) }
@@ -142,14 +188,14 @@ function inset(P, d) {
   for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l * sg, ny = (b[0] - a[0]) / l * sg; L.push([[a[0] + nx * d, a[1] + ny * d], [b[0] + nx * d, b[1] + ny * d]]) }
   return L.map((e, i) => { const p = L[(i - 1 + n) % n], [x1, y1] = p[0], [x2, y2] = p[1], [x3, y3] = e[0], [x4, y4] = e[1], den = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4); if (Math.abs(den) < 1e-9) return e[0]; const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / den; return [x1 + t * (x2 - x1), y1 + t * (y2 - y1)] });
 }
-function outline(mask, w, h, pxM, detail) {
-  const b = blob(mask, w, h); if (!b) return null;
+function outline(mask, w, h, pxM, detail, clip) {
+  const b = blob(mask, w, h, clip, Math.round(0.4 / pxM)); if (!b) return null;
   const raw = trace(b.m, w, h); if (raw.length < 4) return null;
   const eps = (detail === 'fine' ? 0.25 : detail === 'rough' ? 0.8 : 0.45) / pxM; // metres -> pixels
   let P = dp(raw, eps); if (P.length >= 4) P = square(P);
   return { px: P, ft: P.map(p => [p[0] * pxM * M2FT, p[1] * pxM * M2FT]) };
 }
-window.__am = { get G() { return G }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
+window.__am = { llToUtm, ll2px, get G() { return G }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
 
 // ---- picture + editable outline ----
 // S holds the live outline in image pixels. Edges flagged false in S.gut have no gutter (gable ends, porches).
@@ -253,6 +299,7 @@ function report() {
     (slopeSF ? '<tr><td>Sloped roof surface</td><td>' + n0(slopeSF) + ' sq ft</td></tr>' : '') +
     (pitch ? '<tr><td>Average pitch</td><td>about ' + rise + '/12 (' + Math.round(pitch) + '°), ' + last.segs + ' roof planes</td></tr>' : '') +
     (sides.length ? '<tr><td>Sides, roof edge</td><td>' + sides.filter(s => s >= 1).map(fmtL).join(', ') + '</td></tr>' : '') +
+    (groundSF && roofSF > groundSF * 1.3 ? '<tr><td colspan="2" class="warn">This outline is much bigger than Google\'s own roof size (' + n0(roofSF) + ' vs ' + n0(groundSF) + ' sq ft). It may include a neighbor\'s roof. Fix corners or check it on the Live map.</td></tr>' : '') +
     '<tr><td>Imagery</td><td>' + esc([d, last.q ? last.q.toLowerCase() + ' quality' : ''].filter(Boolean).join(', ')) + '</td></tr>' +
     '<tr><td>Outline</td><td>' + (m.src === 'map' ? 'Live map: walls ' + (m.wallSet ? 'traced on Map view' : 'estimated ' + OVER + ' ft in') : (edited ? 'Fixed by hand on photo' : 'As Google traced it')) + '</td></tr>' +
     '</tbody></table>' +
@@ -401,8 +448,11 @@ async function run(e) {
     if (!dl.maskUrl || !dl.rgbUrl) throw new Error('Google sent no roof image for this address.');
     const [mk, rgb] = await Promise.all([tiff(dl.maskUrl, 'Roof outline'), tiff(dl.rgbUrl, 'Roof image')]);
     status('Tracing the roof…');
-    const ol = outline(mk.bands[0], mk.w, mk.h, mk.px, $('detail').value);
-    const res = { label: g.label, bi, rgb, mw: mk.w, ol, center: { lat: c.latitude, lng: c.longitude } };
+    const res = { label: g.label, bi, rgb, mw: mk.w, center: { lat: c.latitude, lng: c.longitude } };
+    let clip = null; // Google's box for the chosen building, plus 1 m, in mask pixels
+    if (bb && bb.sw && bb.ne) { const k = mk.w / rgb.w, a = ll2px({ lat: bb.sw.latitude, lng: bb.sw.longitude }, res), b2 = ll2px({ lat: bb.ne.latitude, lng: bb.ne.longitude }, res), mg = 1 / mk.px;
+      clip = [Math.min(a[0], b2[0]) * k - mg, Math.min(a[1], b2[1]) * k - mg, Math.max(a[0], b2[0]) * k + mg, Math.max(a[1], b2[1]) * k + mg] }
+    const ol = outline(mk.bands[0], mk.w, mk.h, mk.px, $('detail').value, clip); res.ol = ol;
     $('cvwrap').hidden = false; G.res = null; view = 'photo'; $('cvbox').hidden = false; $('mapbox').hidden = true; ['photo', 'map'].forEach(k => $('v-' + k).setAttribute('aria-pressed', String(k === 'photo'))); setup(res); draw(); if (ol) report();
     status(ol ? 'Done. Check the outline against the picture.' : 'Couldn\'t trace this roof. Use the Property graph by hand.', !ol);
   } catch (err) { status(err.message || 'Something went wrong.', true) }
