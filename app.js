@@ -42,7 +42,26 @@ async function tiff(url, what) {
   const r = await gget(url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(key), what);
   const t = await GeoTIFF.fromArrayBuffer(await r.arrayBuffer()), im = await t.getImage();
   const rs = await im.readRasters(); let res = [0.1]; try { res = im.getResolution() } catch (e) {}
-  return { w: im.getWidth(), h: im.getHeight(), bands: rs, px: Math.abs(res[0]) || 0.1 };
+  let geo = null; try { const o = im.getOrigin(), k = im.geoKeys || {}, epsg = k.ProjectedCSTypeGeoKey; if (o && res && epsg >= 32601 && epsg <= 32760) geo = { ox: o[0], oy: o[1], rx: res[0], ry: res[1], zone: epsg % 100, south: epsg > 32700 } } catch (e) {}
+  return { w: im.getWidth(), h: im.getHeight(), bands: rs, px: Math.abs(res[0]) || 0.1, geo };
+}
+
+// ---- image pixel -> latitude/longitude (Solar GeoTIFFs are in UTM, WGS84) ----
+function utmToLL(E, N, zone, south) {
+  const a = 6378137, f = 1 / 298.257223563, e2 = f * (2 - f), ep2 = e2 / (1 - e2), k0 = 0.9996;
+  const x = E - 500000, y = south ? N - 10000000 : N, M = y / k0, mu = M / (a * (1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 ** 3 / 256));
+  const e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+  const p1 = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu) + (21 * e1 * e1 / 16 - 55 * e1 ** 4 / 32) * Math.sin(4 * mu) + (151 * e1 ** 3 / 96) * Math.sin(6 * mu) + (1097 * e1 ** 4 / 512) * Math.sin(8 * mu);
+  const s1 = Math.sin(p1), c1 = Math.cos(p1), t1 = Math.tan(p1), C1 = ep2 * c1 * c1, T1 = t1 * t1, N1 = a / Math.sqrt(1 - e2 * s1 * s1), R1 = a * (1 - e2) / Math.pow(1 - e2 * s1 * s1, 1.5), D = x / (N1 * k0);
+  const lat = p1 - (N1 * t1 / R1) * (D * D / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * ep2) * D ** 4 / 24 + (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * ep2 - 3 * C1 * C1) * D ** 6 / 720);
+  const lng = (D - (1 + 2 * T1 + C1) * D ** 3 / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * ep2 + 24 * T1 * T1) * D ** 5 / 120) / c1;
+  return { lat: lat * 180 / Math.PI, lng: (zone - 1) * 6 - 180 + 3 + lng * 180 / Math.PI };
+}
+function px2ll(p, res) { // p in rgb-image pixels
+  const g = res.rgb.geo;
+  if (g) return utmToLL(g.ox + (p[0] + .5) * g.rx, g.oy + (p[1] + .5) * g.ry, g.zone, g.south);
+  const c = res.center, m = res.rgb.px; // fallback: image centred on the requested point
+  return { lat: c.lat - (p[1] - res.rgb.h / 2) * m / 111320, lng: c.lng + (p[0] - res.rgb.w / 2) * m / (111320 * Math.cos(c.lat * Math.PI / 180)) };
 }
 
 // ---- outline from the roof mask ----
@@ -130,7 +149,7 @@ function outline(mask, w, h, pxM, detail) {
   let P = dp(raw, eps); if (P.length >= 4) P = square(P);
   return { px: P, ft: P.map(p => [p[0] * pxM * M2FT, p[1] * pxM * M2FT]) };
 }
-window.__am = { blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
+window.__am = { get G() { return G }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
 
 // ---- picture + editable outline ----
 // S holds the live outline in image pixels. Edges flagged false in S.gut have no gutter (gable ends, porches).
@@ -210,21 +229,23 @@ function up() { if (!drag) return; const was = drag; drag = null; if (was.meas) 
 function changed() { draw(); report() }
 function resetOutline() { S.P = S.orig.P.map(p => p.slice()); S.gut = S.orig.gut.slice(); changed(); status('Outline reset to Google\'s.') }
 
+function canvasMeasures() {
+  const n = S.P.length, ft = n >= 3 ? S.P.map(p => [ftOf(p[0]), ftOf(p[1])]) : null, W = ft ? inset(ft, OVER) : null;
+  return { src: 'photo', sides: ft ? S.P.map((_, i) => sideFt(i)) : [], gut: S.gut, roofLF: ft ? perim(ft) : 0, roofSF: ft ? area(ft) : 0, wallLF: W ? perim(W) : 0, wallSF: W ? area(W) : 0, edited: JSON.stringify(S.P) !== JSON.stringify(S.orig.P) };
+}
 function report() {
-  const res = S.res, n = S.P.length, ft = n >= 3 ? S.P.map(p => [ftOf(p[0]), ftOf(p[1])]) : null;
-  const roofLF = ft ? perim(ft) : 0, roofSF = ft ? area(ft) : 0, sides = ft ? S.P.map((_, i) => sideFt(i)) : [];
-  const gutLF = sides.reduce((t, L, i) => t + (S.gut[i] ? L : 0), 0), noGut = sides.filter((L, i) => !S.gut[i]).length;
-  const W = ft ? inset(ft, OVER) : null, wallLF = W ? perim(W) : 0, wallSF = W ? area(W) : 0;
+  const res = S.res, m = view === 'map' && G.roof ? mapMeasures() : canvasMeasures();
+  const { roofLF, roofSF, wallLF, wallSF, sides, edited } = m;
+  const gutLF = sides.reduce((t, L, i) => t + (m.gut[i] !== false ? L : 0), 0), noGut = sides.filter((L, i) => m.gut[i] === false).length;
   const sp = res.bi.solarPotential || {}, whole = sp.wholeRoofStats || {}, segs = sp.roofSegmentStats || [];
   const slopeSF = (whole.areaMeters2 || 0) * M2SQFT, groundSF = (whole.groundAreaMeters2 || 0) * M2SQFT;
   const pitch = segs.length ? segs.reduce((t, s) => t + (s.pitchDegrees || 0) * ((s.stats && s.stats.areaMeters2) || 0), 0) / Math.max(1, segs.reduce((t, s) => t + ((s.stats && s.stats.areaMeters2) || 0), 0)) : 0;
   const rise = pitch ? Math.round(Math.tan(pitch * Math.PI / 180) * 12) : 0;
-  const edited = JSON.stringify(S.P) !== JSON.stringify(S.orig.P);
-  last = { label: res.label, roofLF, gutLF, noGut, roofSF, wallLF, wallSF, slopeSF, groundSF, pitch, rise, segs: segs.length, date: res.bi.imageryDate, q: res.bi.imageryQuality, sides, edited };
+  last = { label: res.label, src: m.src, wallSet: !!m.wallSet, roofLF, gutLF, noGut, roofSF, wallLF, wallSF, slopeSF, groundSF, pitch, rise, segs: segs.length, date: res.bi.imageryDate, q: res.bi.imageryQuality, sides, edited };
   const d = last.date ? [last.date.month, last.date.day, last.date.year].filter(Boolean).join('/') : '';
   $('out').innerHTML =
     '<h2>' + esc(res.label) + '</h2>' +
-    '<div class="kpis"><div><b>' + n0(gutLF) + '</b><small>Gutter LF' + (noGut ? ' (' + noGut + ' edge' + (noGut > 1 ? 's' : '') + ' without)' : '') + '</small></div><div><b>' + n0(wallLF) + '</b><small>Structure LF (est.)</small></div><div><b>' + n0(wallSF) + '</b><small>Structure sq ft (est.)</small></div></div>' +
+    '<div class="kpis"><div><b>' + n0(gutLF) + '</b><small>Gutter LF' + (noGut ? ' (' + noGut + ' edge' + (noGut > 1 ? 's' : '') + ' without)' : '') + '</small></div><div><b>' + n0(wallLF) + '</b><small>Structure LF' + (m.wallSet ? '' : ' (est.)') + '</small></div><div><b>' + n0(wallSF) + '</b><small>Structure sq ft' + (m.wallSet ? '' : ' (est.)') + '</small></div></div>' +
     '<table><tbody>' +
     '<tr><td>Roof edge, all sides</td><td>' + n0(roofLF) + ' LF</td></tr>' +
     '<tr><td>Roof footprint (from above)</td><td>' + n0(roofSF) + ' sq ft</td></tr>' +
@@ -233,9 +254,9 @@ function report() {
     (pitch ? '<tr><td>Average pitch</td><td>about ' + rise + '/12 (' + Math.round(pitch) + '°), ' + last.segs + ' roof planes</td></tr>' : '') +
     (sides.length ? '<tr><td>Sides, roof edge</td><td>' + sides.filter(s => s >= 1).map(fmtL).join(', ') + '</td></tr>' : '') +
     '<tr><td>Imagery</td><td>' + esc([d, last.q ? last.q.toLowerCase() + ' quality' : ''].filter(Boolean).join(', ')) + '</td></tr>' +
-    '<tr><td>Outline</td><td>' + (edited ? 'Fixed by hand' : 'As Google traced it') + '</td></tr>' +
+    '<tr><td>Outline</td><td>' + (m.src === 'map' ? 'Live map: walls ' + (m.wallSet ? 'traced on Map view' : 'estimated ' + OVER + ' ft in') : (edited ? 'Fixed by hand on photo' : 'As Google traced it')) + '</td></tr>' +
     '</tbody></table>' +
-    '<p class="hint">Green = roof edge with gutter. Orange dashed = no gutter. Dashed white = structure, estimated ' + OVER + ' ft inside the roof edge. Check one wall on site.</p>' +
+    '<p class="hint">' + (m.src === 'map' ? 'Green = roof edge (match it on Satellite). White = walls (match the gray building on Map view). Orange = no gutter.' : 'Green = roof edge with gutter. Orange dashed = no gutter. Dashed white = structure, estimated ' + OVER + ' ft inside the roof edge.') + ' Check one wall on site.</p>' +
     '<div class="row"><button class="pri" id="copy">Copy for the notes</button><button id="copyimg">Copy picture</button></div>' +
     '<div class="card test"><h2>Check against your own number</h2><label class="hint" for="hand">Your structure LF for this house (from your graph)</label>' +
     '<div class="row"><input id="hand" type="number" inputmode="decimal" min="1" step="any" placeholder="e.g. 148" style="flex:1 1 8em"><button id="savetest">Save to test list</button></div>' +
@@ -271,12 +292,99 @@ function showTests() {
 function notesText() {
   const L = last; if (!L) return '';
   const up = v => n0(Math.ceil(v - .05));
-  return [L.label, 'Gutters: ' + up(L.gutLF) + ' LF' + (L.noGut ? ' (' + L.noGut + ' roof edge' + (L.noGut > 1 ? 's' : '') + ' without gutter)' : ''), 'Roof edge, all sides: ' + up(L.roofLF) + ' LF', 'Structure (est. ' + OVER + ' ft inside roof edge): ' + up(L.wallLF) + ' LF', 'Structure sq ft (est.): ' + n0(L.wallSF), 'Roof footprint: ' + n0(L.roofSF) + ' sq ft']
-    .concat(L.slopeSF ? ['Sloped roof surface: ' + n0(L.slopeSF) + ' sq ft'] : [], L.pitch ? ['Average pitch: about ' + L.rise + '/12'] : [], ['Source: Google Solar API roof data' + (L.edited ? ', outline adjusted by hand' : '') + '. Verify on site.']).join('\n');
+  return [L.label, 'Gutters: ' + up(L.gutLF) + ' LF' + (L.noGut ? ' (' + L.noGut + ' roof edge' + (L.noGut > 1 ? 's' : '') + ' without gutter)' : ''), 'Roof edge, all sides: ' + up(L.roofLF) + ' LF', (L.wallSet ? 'Structure (traced on map): ' : 'Structure (est. ' + OVER + ' ft inside roof edge): ') + up(L.wallLF) + ' LF', 'Structure sq ft' + (L.wallSet ? '' : ' (est.)') + ': ' + n0(L.wallSF), 'Roof footprint: ' + n0(L.roofSF) + ' sq ft']
+    .concat(L.slopeSF ? ['Sloped roof surface: ' + n0(L.slopeSF) + ' sq ft'] : [], L.pitch ? ['Average pitch: about ' + L.rise + '/12'] : [], ['Source: Google Solar API roof data' + (L.src === 'map' ? ', checked on Google satellite and map view' : '') + (L.edited ? ', outline adjusted by hand' : '') + '. Verify on site.']).join('\n');
 }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); return true } catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy') } catch (x) {} a.remove(); return ok } }
 async function copyNotes() { status(await copyText(notesText()) ? 'Copied. Paste or type these into Notes Builder.' : 'Copy was blocked.') }
 async function copyPic() { const m = mode, keep = meas; mode = 'pic'; draw(); try { const b = await new Promise(r => $('cv').toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); status('Picture copied.') } catch (e) { status('This browser blocked copying the picture. Take a screenshot instead.', true) } mode = m; meas = keep; draw() }
+
+// ---- live Google map: Satellite shows the roof edge, Map view shows the building's wall footprint ----
+let view = 'photo', G = {}, gmLoad = null;
+function loadMaps() {
+  if (window.google && google.maps && google.maps.geometry) return Promise.resolve();
+  if (gmLoad) return gmLoad;
+  gmLoad = new Promise((ok, bad) => {
+    window.__gmReady = ok;
+    window.gm_authFailure = () => { gmLoad = null; const m = 'Google refused the live map. Turn on "Maps JavaScript API" in Google Cloud and allow it on your key, then reload this page.'; bad(new Error(m)); if (view === 'map') { showView('photo'); status(m, true) } };
+    const sc = document.createElement('script');
+    sc.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key) + '&libraries=geometry&v=weekly&loading=async&callback=__gmReady';
+    sc.async = true; sc.onerror = () => { gmLoad = null; bad(new Error('Could not load Google Maps. Check your connection.')) };
+    document.head.appendChild(sc);
+  });
+  return gmLoad;
+}
+const LL = o => new google.maps.LatLng(o.lat, o.lng);
+const pathArr = pg => pg.getPath().getArray();
+const ringLen = a => a.length < 2 ? 0 : google.maps.geometry.spherical.computeLength(a.concat([a[0]])) * M2FT;
+const ringArea = a => a.length < 3 ? 0 : google.maps.geometry.spherical.computeArea(a) * M2SQFT;
+function mapMeasures() {
+  const r = pathArr(G.roof), w = pathArr(G.wall), sp = google.maps.geometry.spherical;
+  return { src: 'map', wallSet: G.wallSet, edited: G.edited, gut: G.gut, sides: r.map((p, i) => sp.computeDistanceBetween(p, r[(i + 1) % r.length]) * M2FT), roofLF: ringLen(r), roofSF: ringArea(r), wallLF: ringLen(w), wallSF: ringArea(w) };
+}
+async function showView(v) {
+  ['photo', 'map'].forEach(k => $('v-' + k).setAttribute('aria-pressed', String(k === v)));
+  if (v === 'photo') { view = 'photo'; $('cvbox').hidden = false; $('mapbox').hidden = true; if (S) report(); return }
+  if (!S || S.P.length < 3) return;
+  try { status('Loading the live map…'); await loadMaps() } catch (e) { status(e.message, true); showView('photo'); return }
+  view = 'map'; $('cvbox').hidden = true; $('mapbox').hidden = false;
+  if (G.res !== S.res) buildMap(); else google.maps.event.trigger(G.map, 'resize');
+  status('Satellite: drag the green line to the roof edge. Map: drag the white line to the gray building.'); report();
+}
+function buildMap() {
+  const res = S.res; G.res = res; G.gut = S.gut.slice(); G.wallSet = false; G.edited = false;
+  const roofLL = S.P.map(p => LL(px2ll(p, res))), wallLL = inset(S.P, OVER / S.f).map(p => LL(px2ll(p, res)));
+  const b = new google.maps.LatLngBounds(); roofLL.forEach(p => b.extend(p));
+  if (!G.map) {
+    G.map = new google.maps.Map($('gmap'), { mapTypeId: 'satellite', tilt: 0, heading: 0, rotateControl: false, mapTypeControl: false, streetViewControl: false, fullscreenControl: true, clickableIcons: false, gestureHandling: 'greedy', maxZoom: 22, disableDoubleClickZoom: true });
+    G.map.addListener('click', e => mapClick(e.latLng));
+  }
+  [G.roof, G.wall, G.meas].forEach(o => o && o.setMap(null)); (G.noGut || []).forEach(o => o.setMap(null)); G.noGut = [];
+  G.roof = new google.maps.Polygon({ map: G.map, paths: roofLL, strokeColor: '#4cd07d', strokeWeight: 3, fillOpacity: 0, zIndex: 2 });
+  G.wall = new google.maps.Polygon({ map: G.map, paths: wallLL, strokeColor: '#ffffff', strokeWeight: 2, fillColor: '#ffffff', fillOpacity: .08, zIndex: 1 });
+  G.meas = new google.maps.Polyline({ map: G.map, path: [], strokeColor: '#5ab0ff', strokeWeight: 3, zIndex: 3 }); G.measPts = [];
+  watchPath(G.roof, 'roof'); watchPath(G.wall, 'wall');
+  [G.roof, G.wall].forEach(pg => pg.addListener('click', e => polyClick(pg, e)));
+  G.map.fitBounds(b, 40); mapTool('roof'); mapType('satellite');
+}
+function watchPath(pg, which) {
+  const p = pg.getPath(), on = kind => () => {
+    if (which === 'wall') G.wallSet = true; else G.edited = true;
+    if (which === 'roof' && kind === 'insert') { /* keep gutter flags lined up with edges */ }
+    syncGut(); drawNoGut(); report();
+  };
+  p.addListener('set_at', on('set')); p.addListener('insert_at', i => { if (which === 'roof') G.gut.splice(i, 0, G.gut[i - 1] !== false); on('insert')() }); p.addListener('remove_at', i => { if (which === 'roof') G.gut.splice(Math.max(0, i - 1), 1); on('remove')() });
+}
+function syncGut() { const n = G.roof.getPath().getLength(); while (G.gut.length < n) G.gut.push(true); G.gut.length = n }
+function drawNoGut() {
+  (G.noGut || []).forEach(o => o.setMap(null)); G.noGut = [];
+  const r = pathArr(G.roof); r.forEach((p, i) => { if (G.gut[i] === false) G.noGut.push(new google.maps.Polyline({ map: G.map, path: [p, r[(i + 1) % r.length]], strokeColor: '#ff9f43', strokeWeight: 5, zIndex: 4, clickable: false })) });
+}
+function nearestEdge(a, ll) {
+  const proj = p => [(p.lng() - ll.lng()) * 111320 * Math.cos(ll.lat() * Math.PI / 180), (p.lat() - ll.lat()) * 111320];
+  let bi = -1, bd = Infinity; a.forEach((p, i) => { const d = segDist([0, 0], proj(p), proj(a[(i + 1) % a.length])); if (d < bd) { bd = d; bi = i } }); return bi;
+}
+function polyClick(pg, e) {
+  if (G.tool === 'meas') return mapClick(e.latLng);
+  if (G.tool === 'del' && e.vertex != null) { if (pg.getPath().getLength() > 3) pg.getPath().removeAt(e.vertex); return }
+  if (G.tool === 'gut' && pg === G.roof) { const i = nearestEdge(pathArr(G.roof), e.latLng); if (i >= 0) { G.gut[i] = G.gut[i] === false; drawNoGut(); report() } }
+}
+function mapClick(ll) {
+  if (G.tool !== 'meas') return;
+  if (G.measPts.length >= 2) G.measPts = []; G.measPts.push(ll); G.meas.setPath(G.measPts);
+  if (G.measPts.length === 2) { const d = google.maps.geometry.spherical.computeDistanceBetween(G.measPts[0], G.measPts[1]) * M2FT; $('maphint').textContent = 'Distance: ' + fmtL(d) + ' (' + d.toFixed(1) + ' ft). Tap again to start a new one.' }
+  else $('maphint').textContent = 'Now tap the second point.';
+}
+function mapTool(t) {
+  G.tool = t; ['roof', 'wall', 'gut', 'del', 'meas'].forEach(k => $('t-' + k).setAttribute('aria-pressed', String(k === t)));
+  G.roof.setEditable(t === 'roof' || t === 'del'); G.wall.setEditable(t === 'wall' || t === 'del');
+  G.roof.setOptions({ clickable: t !== 'meas' && t !== 'wall' }); G.wall.setOptions({ clickable: t === 'wall' || t === 'del' });
+  if (t !== 'meas') { G.measPts = []; G.meas.setPath([]) }
+  $('maphint').textContent = { roof: 'Drag the green corners onto the roof edge (best on Satellite). Drag a small middle dot to add a corner.', wall: 'Drag the white corners onto the gray building outline (best on Map view). This becomes your structure LF.', gut: 'Tap a green roof edge to switch gutter on/off.', del: 'Tap a corner to remove it.', meas: 'Tap two points on the map to measure.' }[t];
+  if (t === 'wall' && G.type !== 'roadmap') mapType('roadmap'); if (t === 'roof' && G.type !== 'satellite') mapType('satellite');
+}
+function mapType(t) { G.type = t; G.map.setMapTypeId(t); if (t === 'roadmap' && G.map.getZoom() < 19) G.map.setZoom(19); ['satellite', 'roadmap'].forEach(k => $('mt-' + k).setAttribute('aria-pressed', String(k === t))) }
+function resetMap() { if (S) { buildMap(); report(); status('Live map outline reset.') } }
 
 let busy = false;
 async function run(e) {
@@ -294,8 +402,8 @@ async function run(e) {
     const [mk, rgb] = await Promise.all([tiff(dl.maskUrl, 'Roof outline'), tiff(dl.rgbUrl, 'Roof image')]);
     status('Tracing the roof…');
     const ol = outline(mk.bands[0], mk.w, mk.h, mk.px, $('detail').value);
-    const res = { label: g.label, bi, rgb, mw: mk.w, ol };
-    $('cvwrap').hidden = false; setup(res); draw(); if (ol) report();
+    const res = { label: g.label, bi, rgb, mw: mk.w, ol, center: { lat: c.latitude, lng: c.longitude } };
+    $('cvwrap').hidden = false; G.res = null; view = 'photo'; $('cvbox').hidden = false; $('mapbox').hidden = true; ['photo', 'map'].forEach(k => $('v-' + k).setAttribute('aria-pressed', String(k === 'photo'))); setup(res); draw(); if (ol) report();
     status(ol ? 'Done. Check the outline against the picture.' : 'Couldn\'t trace this roof. Use the Property graph by hand.', !ol);
   } catch (err) { status(err.message || 'Something went wrong.', true) }
   finally { busy = false; $('go').disabled = false }
@@ -305,6 +413,10 @@ $('f').addEventListener('submit', run);
 $('keyf').addEventListener('submit', e => { e.preventDefault(); const v = $('keyin').value.trim(); if (!v) return; key = v; try { localStorage.setItem(KEYK, v) } catch (x) {} $('keyin').value = ''; showKey(false); status('Key saved on this device.') });
 ['move', 'gut', 'meas'].forEach(k => $('m-' + k).onclick = () => setMode(k));
 $('reset').onclick = () => S && resetOutline();
+['photo', 'map'].forEach(k => $('v-' + k).onclick = () => showView(k));
+['roof', 'wall', 'gut', 'del', 'meas'].forEach(k => $('t-' + k).onclick = () => G.roof && mapTool(k));
+['satellite', 'roadmap'].forEach(k => $('mt-' + k).onclick = () => G.map && mapType(k));
+$('mreset').onclick = resetMap;
 const cv = $('cv'); cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 $('chkey').onclick = () => showKey(true);
 $('forget').onclick = () => { key = ''; try { localStorage.removeItem(KEYK) } catch (x) {} showKey(true) };
