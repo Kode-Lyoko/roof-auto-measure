@@ -207,7 +207,7 @@ function outline(mask, w, h, pxM, detail, clip) {
   let P = dp(raw, eps); if (P.length >= 4) P = square(P);
   return { px: P, ft: P.map(p => [p[0] * pxM * M2FT, p[1] * pxM * M2FT]) };
 }
-window.__am = { refineByHeight, edgeFeatures, guessGutters, learnStats, llToUtm, ll2px, get G() { return G }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
+window.__am = { errorBand, boxOutline, refineByHeight, edgeFeatures, guessGutters, learnStats, llToUtm, ll2px, get G() { return G }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
 
 // ---- picture + editable outline ----
 // S holds the live outline in image pixels. Edges flagged false in S.gut have no gutter (gable ends, porches).
@@ -301,11 +301,14 @@ function report() {
   const slopeSF = (whole.areaMeters2 || 0) * M2SQFT, groundSF = (whole.groundAreaMeters2 || 0) * M2SQFT;
   const pitch = segs.length ? segs.reduce((t, s) => t + (s.pitchDegrees || 0) * ((s.stats && s.stats.areaMeters2) || 0), 0) / Math.max(1, segs.reduce((t, s) => t + ((s.stats && s.stats.areaMeters2) || 0), 0)) : 0;
   const rise = pitch ? Math.round(Math.tan(pitch * Math.PI / 180) * 12) : 0;
-  last = { spouts, label: res.label, src: m.src, wallSet: !!m.wallSet, roofLF, gutLF, noGut, roofSF, wallLF, wallSF, slopeSF, groundSF, pitch, rise, segs: segs.length, date: res.bi.imageryDate, q: res.bi.imageryQuality, sides, edited };
+  const E = errorBand(res, m);
+  last = { E, forced: res.forced, spouts, label: res.label, src: m.src, wallSet: !!m.wallSet, roofLF, gutLF, noGut, roofSF, wallLF, wallSF, slopeSF, groundSF, pitch, rise, segs: segs.length, date: res.bi.imageryDate, q: res.bi.imageryQuality, sides, edited };
   const d = last.date ? [last.date.month, last.date.day, last.date.year].filter(Boolean).join('/') : '';
   $('out').innerHTML =
     '<h2>' + esc(res.label) + '</h2>' +
-    '<div class="kpis"><div><b>' + n0(gutLF) + '</b><small>Gutter LF' + (noGut ? ' (' + noGut + ' edge' + (noGut > 1 ? 's' : '') + ' without)' : '') + '</small></div><div><b>' + n0(wallLF) + '</b><small>Structure LF' + (m.wallSet ? '' : ' (est.)') + '</small></div><div><b>' + n0(wallSF) + '</b><small>Structure sq ft' + (m.wallSet ? '' : ' (est.)') + '</small></div></div>' +
+    (res.forced ? '<p class="warn">Forced estimate: the roof couldn\'t be traced, so this uses Google\'s building box. Fix it on the Live map to narrow the error.</p>' : '') +
+    '<div class="kpis"><div><b>' + n0(gutLF) + '</b><small>Gutter LF ±' + Math.round(E.gut) + '%' + (noGut ? ', ' + noGut + ' edge' + (noGut > 1 ? 's' : '') + ' without' : '') + '</small></div><div><b>' + n0(wallLF) + '</b><small>Structure LF ±' + Math.round(E.lf) + '%</small></div><div><b>' + n0(wallSF) + '</b><small>Structure sq ft ±' + Math.round(E.sf) + '%</small></div></div>' +
+    '<p class="hint">Likely range: gutters ' + rng(gutLF, E.gut) + ' LF, structure ' + rng(wallLF, E.lf) + ' LF, ' + rng(wallSF, E.sf) + ' sq ft.</p>' +
     '<table><tbody>' +
     '<tr><td>Downspouts (est.)</td><td>' + spouts + ' (about 1 per 35 ft of gutter, at least 1 per gutter run)</td></tr>' +
     '<tr><td>Gutter edges</td><td>' + (ls.houses ? 'Guessed from roof slopes + your ' + ls.houses + ' saved house' + (ls.houses > 1 ? 's' : '') : 'Guessed from roof slopes') + '. Tap Gutters on/off to fix.</td></tr>' +
@@ -316,6 +319,7 @@ function report() {
     (pitch ? '<tr><td>Average pitch</td><td>about ' + rise + '/12 (' + Math.round(pitch) + '°), ' + last.segs + ' roof planes</td></tr>' : '') +
     (sides.length ? '<tr><td>Sides, roof edge</td><td>' + sides.filter(s => s >= 1).map(fmtL).join(', ') + '</td></tr>' : '') +
     (groundSF && roofSF > groundSF * 1.3 ? '<tr><td colspan="2" class="warn">This outline is much bigger than Google\'s own roof size (' + n0(roofSF) + ' vs ' + n0(groundSF) + ' sq ft). It may include a neighbor\'s roof. Fix corners or check it on the Live map.</td></tr>' : '') +
+    '<tr><td>How sure</td><td>' + esc(E.why.map(w => w[1] + ' (±' + Math.round(w[0]) + '%)').join('; ') + (m.wallSet ? '' : '; structure uses a ' + OVER + ' ft overhang guess')) + '</td></tr>' +
     '<tr><td>Shadows</td><td>' + (res.heightChecked ? 'Checked with Google\'s height map' + (res.shadowFt2 >= 5 ? ': ' + n0(res.shadowFt2) + ' sq ft at ground level left out' : '') : 'No height map for this spot; check edges by eye') + '</td></tr>' +
     '<tr><td>Imagery</td><td>' + esc([d, last.q ? last.q.toLowerCase() + ' quality' : ''].filter(Boolean).join(', ')) + '</td></tr>' +
     '<tr><td>Outline</td><td>' + (m.src === 'map' ? 'Live map: walls ' + (m.wallSet ? 'traced on Map view' : 'estimated ' + OVER + ' ft in') : (edited ? 'Fixed by hand on photo' : 'As Google traced it')) + '</td></tr>' +
@@ -357,7 +361,7 @@ function showTests() {
 function notesText() {
   const L = last; if (!L) return '';
   const up = v => n0(Math.ceil(v - .05));
-  return [L.label, 'Gutters: ' + up(L.gutLF) + ' LF' + (L.noGut ? ' (' + L.noGut + ' roof edge' + (L.noGut > 1 ? 's' : '') + ' without gutter)' : ''), 'Downspouts (est.): ' + L.spouts, 'Roof edge, all sides: ' + up(L.roofLF) + ' LF', (L.wallSet ? 'Structure (traced on map): ' : 'Structure (est. ' + OVER + ' ft inside roof edge): ') + up(L.wallLF) + ' LF', 'Structure sq ft' + (L.wallSet ? '' : ' (est.)') + ': ' + n0(L.wallSF), 'Roof footprint: ' + n0(L.roofSF) + ' sq ft']
+  return [L.label, (L.forced ? 'FORCED ESTIMATE (roof not traced, from Google building box)\n' : '') + 'Gutters: ' + up(L.gutLF) + ' LF ±' + Math.round(L.E.gut) + '%' + (L.noGut ? ' (' + L.noGut + ' roof edge' + (L.noGut > 1 ? 's' : '') + ' without gutter)' : ''), 'Downspouts (est.): ' + L.spouts, 'Roof edge, all sides: ' + up(L.roofLF) + ' LF', (L.wallSet ? 'Structure (traced on map): ' : 'Structure (est. ' + OVER + ' ft inside roof edge): ') + up(L.wallLF) + ' LF ±' + Math.round(L.E.lf) + '%', 'Structure sq ft' + (L.wallSet ? '' : ' (est.)') + ': ' + n0(L.wallSF) + ' ±' + Math.round(L.E.sf) + '%', 'Roof footprint: ' + n0(L.roofSF) + ' sq ft']
     .concat(L.slopeSF ? ['Sloped roof surface: ' + n0(L.slopeSF) + ' sq ft'] : [], L.pitch ? ['Average pitch: about ' + L.rise + '/12'] : [], ['Source: Google Solar API roof data' + (L.src === 'map' ? ', checked on Google satellite and map view' : '') + (L.edited ? ', outline adjusted by hand' : '') + '. Verify on site.']).join('\n');
 }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); return true } catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy') } catch (x) {} a.remove(); return ok } }
@@ -490,6 +494,32 @@ function currentEdgesPx() { // outline of whichever view is in use, in rgb pixel
 }
 function confirmGutters() { if (!S || !last) return; learnFrom(last.label, currentEdgesPx(), view === 'map' && G.roof ? G.gut : S.gut, S.res) }
 
+// ---- forced measurement: when the roof can't be traced, use Google's own box for the building, shrunk to
+// Google's roof footprint size, so there is always a number (with a wide error band).
+function boxOutline(res, clipPx) { // clipPx: building box in rgb pixels [x0,y0,x1,y1]
+  let [x0, y0, x1, y1] = clipPx; const px = res.rgb.px, bw = (x1 - x0) * px, bh = (y1 - y0) * px, ga = ((res.bi.solarPotential || {}).wholeRoofStats || {}).groundAreaMeters2;
+  if (ga && bw * bh > ga) { const k = Math.sqrt(ga / (bw * bh)), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; x0 = cx + (x0 - cx) * k; x1 = cx + (x1 - cx) * k; y0 = cy + (y0 - cy) * k; y1 = cy + (y1 - cy) * k }
+  return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+}
+function blankImage(res, radius) { const px = 0.1, n = Math.round(radius * 2 / px), v = new Uint8Array(n * n).fill(40); return { w: n, h: n, bands: [v, v, v], px, geo: null } }
+// ---- error estimate: each known weakness adds to a ± band (root-sum-square); your saved test houses calibrate it
+function errorBand(res, m) {
+  const why = [], add = (pct, t) => { if (pct > 0) why.push([pct, t]) };
+  const q = (res.bi.imageryQuality || '').toUpperCase(); add(q === 'HIGH' ? 2 : q === 'MEDIUM' ? 4 : 7, 'imagery quality ' + (q ? q.toLowerCase() : 'unknown'));
+  if (res.forced) add(15, 'roof couldn\'t be traced, used Google\'s building box');
+  else if (!res.heightChecked) add(4, 'no height map, shadows not checked');
+  const ga = (((res.bi.solarPotential || {}).wholeRoofStats || {}).groundAreaMeters2 || 0) * M2SQFT;
+  if (ga && m.roofSF && !m.edited) { const d = Math.abs(m.roofSF / ga - 1) * 100; if (d > 8) add(Math.min(25, d / 2), 'outline size differs ' + Math.round(d) + '% from Google\'s roof size') }
+  const base = Math.sqrt(why.reduce((t, w) => t + w[0] * w[0], 0));
+  const wallExtra = m.wallSet ? 1 : 3; // walls traced on the map vs. a fixed 1.25 ft overhang guess
+  let lf = Math.sqrt(base * base + wallExtra * wallExtra);
+  const T = tests(); if (T.length >= 3) { const avg = T.reduce((t, x) => t + Math.abs(pct(x.wall, x.hand)), 0) / T.length; if (avg > lf) { why.push([avg, 'your ' + T.length + ' test houses were off by ' + avg.toFixed(1) + '% on average']); lf = avg } }
+  const guessed = m.gut.length && !learnStats().houses; const gut = Math.sqrt(base * base + (guessed ? 6 * 6 : 3 * 3));
+  return { lf: Math.max(2, lf), sf: Math.max(3, lf * 2), gut: Math.max(2, gut), roof: Math.max(2, base), why };
+}
+const pm = (v, p) => n0(v) + ' ±' + Math.round(p) + '%';
+const rng = (v, p) => n0(v * (1 - p / 100)) + '–' + n0(v * (1 + p / 100));
+
 let busy = false;
 async function run(e) {
   e && e.preventDefault(); if (busy) return; const addr = $('addr').value.trim(); if (!addr) return;
@@ -501,19 +531,27 @@ async function run(e) {
     const c = bi.center || { latitude: g.lat, longitude: g.lng }, bb = bi.boundingBox;
     let radius = 30;
     if (bb && bb.sw && bb.ne) { const dLat = (bb.ne.latitude - bb.sw.latitude) * 111320, dLng = (bb.ne.longitude - bb.sw.longitude) * 111320 * Math.cos(c.latitude * Math.PI / 180); radius = Math.min(60, Math.max(15, Math.ceil(Math.hypot(dLat, dLng) / 2 + 6))) }
-    status('Getting the roof image…'); const dl = await layers(c.latitude, c.longitude, radius);
-    if (!dl.maskUrl || !dl.rgbUrl) throw new Error('Google sent no roof image for this address.');
-    const [mk, rgb, dsm] = await Promise.all([tiff(dl.maskUrl, 'Roof outline'), tiff(dl.rgbUrl, 'Roof image'), dl.dsmUrl ? tiff(dl.dsmUrl, 'Height map').catch(() => null) : null]);
+    status('Getting the roof image…');
+    let dl = null, mk = null, rgb = null, dsm = null;
+    try { dl = await layers(c.latitude, c.longitude, radius); if (!dl.maskUrl || !dl.rgbUrl) throw new Error('no image');
+      [mk, rgb, dsm] = await Promise.all([tiff(dl.maskUrl, 'Roof outline'), tiff(dl.rgbUrl, 'Roof image'), dl.dsmUrl ? tiff(dl.dsmUrl, 'Height map').catch(() => null) : null]) }
+    catch (e) { if (!(bb && bb.sw && bb.ne)) throw e; mk = null; rgb = blankImage({}, radius) }
     status('Tracing the roof…');
-    const res = { label: g.label, bi, rgb, mw: mk.w, center: { lat: c.latitude, lng: c.longitude } };
-    let clip = null; // Google's box for the chosen building, plus 1 m, in mask pixels
-    if (bb && bb.sw && bb.ne) { const k = mk.w / rgb.w, a = ll2px({ lat: bb.sw.latitude, lng: bb.sw.longitude }, res), b2 = ll2px({ lat: bb.ne.latitude, lng: bb.ne.longitude }, res), mg = 1 / mk.px;
-      clip = [Math.min(a[0], b2[0]) * k - mg, Math.min(a[1], b2[1]) * k - mg, Math.max(a[0], b2[0]) * k + mg, Math.max(a[1], b2[1]) * k + mg] }
-    const hm = dsm && dsm.w === mk.w && dsm.h === mk.h ? refineByHeight(mk.bands[0], dsm.bands[0], mk.w, mk.h, clip) : { mask: mk.bands[0], dropped: 0 };
-    res.heightChecked = !!(dsm && hm.ground != null); res.shadowFt2 = hm.dropped * mk.px * mk.px * M2SQFT;
-    const ol = outline(hm.mask, mk.w, mk.h, mk.px, $('detail').value, clip); res.ol = ol;
+    const res = { label: g.label, bi, rgb, mw: mk ? mk.w : rgb.w, center: { lat: c.latitude, lng: c.longitude } };
+    let clipRgb = null, clip = null;
+    if (bb && bb.sw && bb.ne) { const a = ll2px({ lat: bb.sw.latitude, lng: bb.sw.longitude }, res), b2 = ll2px({ lat: bb.ne.latitude, lng: bb.ne.longitude }, res);
+      clipRgb = [Math.min(a[0], b2[0]), Math.min(a[1], b2[1]), Math.max(a[0], b2[0]), Math.max(a[1], b2[1])];
+      if (mk) { const k = mk.w / rgb.w, mg = 1 / mk.px; clip = [clipRgb[0] * k - mg, clipRgb[1] * k - mg, clipRgb[2] * k + mg, clipRgb[3] * k + mg] } }
+    let ol = null;
+    if (mk) { const hm = dsm && dsm.w === mk.w && dsm.h === mk.h ? refineByHeight(mk.bands[0], dsm.bands[0], mk.w, mk.h, clip) : { mask: mk.bands[0], dropped: 0 };
+      res.heightChecked = !!(dsm && hm.ground != null); res.shadowFt2 = hm.dropped * mk.px * mk.px * M2SQFT;
+      ol = outline(hm.mask, mk.w, mk.h, mk.px, $('detail').value, clip) }
+    if (!ol && clipRgb) { // force it: Google's building box, sized to Google's roof footprint
+      const P = boxOutline(res, clipRgb); res.forced = mk ? 'box' : 'box-noimage'; res.mw = rgb.w;
+      ol = { px: P, ft: P.map(p => [p[0] * rgb.px * M2FT, p[1] * rgb.px * M2FT]) } }
+    res.ol = ol;
     $('cvwrap').hidden = false; G.res = null; view = 'photo'; $('cvbox').hidden = false; $('mapbox').hidden = true; ['photo', 'map'].forEach(k => $('v-' + k).setAttribute('aria-pressed', String(k === 'photo'))); setup(res); draw(); if (ol) report();
-    status(ol ? 'Done. Check the outline against the picture.' : 'Couldn\'t trace this roof. Use the Property graph by hand.', !ol);
+    status(!ol ? 'Google has no building outline here. Use the Property graph by hand.' : res.forced ? 'Forced estimate from Google\'s building box (wide error band). Fix it on the Live map for a better number.' : 'Done. Check the outline against the picture.', !ol);
   } catch (err) { status(err.message || 'Something went wrong.', true) }
   finally { busy = false; $('go').disabled = false }
 }
