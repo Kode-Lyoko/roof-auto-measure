@@ -195,7 +195,7 @@ function outline(mask, w, h, pxM, detail, clip) {
   let P = dp(raw, eps); if (P.length >= 4) P = square(P);
   return { px: P, ft: P.map(p => [p[0] * pxM * M2FT, p[1] * pxM * M2FT]) };
 }
-window.__am = { llToUtm, ll2px, get G() { return G }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
+window.__am = { edgeFeatures, guessGutters, learnStats, llToUtm, ll2px, get G() { return G }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
 
 // ---- picture + editable outline ----
 // S holds the live outline in image pixels. Edges flagged false in S.gut have no gutter (gable ends, porches).
@@ -210,7 +210,7 @@ function setup(res) {
   bx.putImageData(img, 0, 0);
   const k = w / res.mw;
   S = { res, f: res.rgb.px * M2FT, P: res.ol ? res.ol.px.map(p => [p[0] * k, p[1] * k]) : [], orig: null, gut: [] };
-  S.gut = S.P.map(() => true); S.orig = { P: S.P.map(p => p.slice()), gut: S.gut.slice() };
+  S.gut = S.P.length >= 3 ? guessGutters(S.P, res) : []; S.orig = { P: S.P.map(p => p.slice()), gut: S.gut.slice() };
   meas = null; setMode('move');
 }
 function draw() {
@@ -283,16 +283,20 @@ function report() {
   const res = S.res, m = view === 'map' && G.roof ? mapMeasures() : canvasMeasures();
   const { roofLF, roofSF, wallLF, wallSF, sides, edited } = m;
   const gutLF = sides.reduce((t, L, i) => t + (m.gut[i] !== false ? L : 0), 0), noGut = sides.filter((L, i) => m.gut[i] === false).length;
+  let runs = 0; sides.forEach((L, i) => { if (m.gut[i] !== false && m.gut[(i - 1 + sides.length) % sides.length] === false) runs++ }); if (!runs && gutLF > 0) runs = 1;
+  const spouts = gutLF > 0 ? Math.max(runs, Math.ceil(gutLF / 35)) : 0, ls = learnStats();
   const sp = res.bi.solarPotential || {}, whole = sp.wholeRoofStats || {}, segs = sp.roofSegmentStats || [];
   const slopeSF = (whole.areaMeters2 || 0) * M2SQFT, groundSF = (whole.groundAreaMeters2 || 0) * M2SQFT;
   const pitch = segs.length ? segs.reduce((t, s) => t + (s.pitchDegrees || 0) * ((s.stats && s.stats.areaMeters2) || 0), 0) / Math.max(1, segs.reduce((t, s) => t + ((s.stats && s.stats.areaMeters2) || 0), 0)) : 0;
   const rise = pitch ? Math.round(Math.tan(pitch * Math.PI / 180) * 12) : 0;
-  last = { label: res.label, src: m.src, wallSet: !!m.wallSet, roofLF, gutLF, noGut, roofSF, wallLF, wallSF, slopeSF, groundSF, pitch, rise, segs: segs.length, date: res.bi.imageryDate, q: res.bi.imageryQuality, sides, edited };
+  last = { spouts, label: res.label, src: m.src, wallSet: !!m.wallSet, roofLF, gutLF, noGut, roofSF, wallLF, wallSF, slopeSF, groundSF, pitch, rise, segs: segs.length, date: res.bi.imageryDate, q: res.bi.imageryQuality, sides, edited };
   const d = last.date ? [last.date.month, last.date.day, last.date.year].filter(Boolean).join('/') : '';
   $('out').innerHTML =
     '<h2>' + esc(res.label) + '</h2>' +
     '<div class="kpis"><div><b>' + n0(gutLF) + '</b><small>Gutter LF' + (noGut ? ' (' + noGut + ' edge' + (noGut > 1 ? 's' : '') + ' without)' : '') + '</small></div><div><b>' + n0(wallLF) + '</b><small>Structure LF' + (m.wallSet ? '' : ' (est.)') + '</small></div><div><b>' + n0(wallSF) + '</b><small>Structure sq ft' + (m.wallSet ? '' : ' (est.)') + '</small></div></div>' +
     '<table><tbody>' +
+    '<tr><td>Downspouts (est.)</td><td>' + spouts + ' (about 1 per 35 ft of gutter, at least 1 per gutter run)</td></tr>' +
+    '<tr><td>Gutter edges</td><td>' + (ls.houses ? 'Guessed from roof slopes + your ' + ls.houses + ' saved house' + (ls.houses > 1 ? 's' : '') : 'Guessed from roof slopes') + '. Tap Gutters on/off to fix.</td></tr>' +
     '<tr><td>Roof edge, all sides</td><td>' + n0(roofLF) + ' LF</td></tr>' +
     '<tr><td>Roof footprint (from above)</td><td>' + n0(roofSF) + ' sq ft</td></tr>' +
     (groundSF ? '<tr><td>Google\'s roof footprint</td><td>' + n0(groundSF) + ' sq ft</td></tr>' : '') +
@@ -323,6 +327,7 @@ function showDiff() {
 }
 function saveTest() {
   const v = parseFloat($('hand').value); if (!(v > 0) || !last) { status('Type your structure LF first.', true); return }
+  confirmGutters();
   const L = tests().filter(t => t.label !== last.label);
   L.push({ label: last.label, hand: v, wall: Math.round(last.wallLF * 10) / 10, roof: Math.round(last.roofLF), sf: Math.round(last.wallSF), edited: last.edited });
   try { localStorage.setItem(TESTK, JSON.stringify(L)) } catch (e) {}
@@ -339,11 +344,11 @@ function showTests() {
 function notesText() {
   const L = last; if (!L) return '';
   const up = v => n0(Math.ceil(v - .05));
-  return [L.label, 'Gutters: ' + up(L.gutLF) + ' LF' + (L.noGut ? ' (' + L.noGut + ' roof edge' + (L.noGut > 1 ? 's' : '') + ' without gutter)' : ''), 'Roof edge, all sides: ' + up(L.roofLF) + ' LF', (L.wallSet ? 'Structure (traced on map): ' : 'Structure (est. ' + OVER + ' ft inside roof edge): ') + up(L.wallLF) + ' LF', 'Structure sq ft' + (L.wallSet ? '' : ' (est.)') + ': ' + n0(L.wallSF), 'Roof footprint: ' + n0(L.roofSF) + ' sq ft']
+  return [L.label, 'Gutters: ' + up(L.gutLF) + ' LF' + (L.noGut ? ' (' + L.noGut + ' roof edge' + (L.noGut > 1 ? 's' : '') + ' without gutter)' : ''), 'Downspouts (est.): ' + L.spouts, 'Roof edge, all sides: ' + up(L.roofLF) + ' LF', (L.wallSet ? 'Structure (traced on map): ' : 'Structure (est. ' + OVER + ' ft inside roof edge): ') + up(L.wallLF) + ' LF', 'Structure sq ft' + (L.wallSet ? '' : ' (est.)') + ': ' + n0(L.wallSF), 'Roof footprint: ' + n0(L.roofSF) + ' sq ft']
     .concat(L.slopeSF ? ['Sloped roof surface: ' + n0(L.slopeSF) + ' sq ft'] : [], L.pitch ? ['Average pitch: about ' + L.rise + '/12'] : [], ['Source: Google Solar API roof data' + (L.src === 'map' ? ', checked on Google satellite and map view' : '') + (L.edited ? ', outline adjusted by hand' : '') + '. Verify on site.']).join('\n');
 }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); return true } catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy') } catch (x) {} a.remove(); return ok } }
-async function copyNotes() { status(await copyText(notesText()) ? 'Copied. Paste or type these into Notes Builder.' : 'Copy was blocked.') }
+async function copyNotes() { confirmGutters(); status(await copyText(notesText()) ? 'Copied. Paste or type these into Notes Builder.' : 'Copy was blocked.') }
 async function copyPic() { const m = mode, keep = meas; mode = 'pic'; draw(); try { const b = await new Promise(r => $('cv').toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); status('Picture copied.') } catch (e) { status('This browser blocked copying the picture. Take a screenshot instead.', true) } mode = m; meas = keep; draw() }
 
 // ---- live Google map: Satellite shows the roof edge, Map view shows the building's wall footprint ----
@@ -432,6 +437,45 @@ function mapTool(t) {
 }
 function mapType(t) { G.type = t; G.map.setMapTypeId(t); if (t === 'roadmap' && G.map.getZoom() < 19) G.map.setZoom(19); ['satellite', 'roadmap'].forEach(k => $('mt-' + k).setAttribute('aria-pressed', String(k === t))) }
 function resetMap() { if (S) { buildMap(); report(); status('Live map outline reset.') } }
+
+// ---- gutter guess: gutters hang on eaves, the low edge of a sloped roof plane. An outline edge whose outward side
+// faces the same way as a nearby plane slopes is an eave (gutter); one side-on to every plane is a gable rake (none).
+// Devon's saved corrections are kept on this device and override the rule for edges that look alike.
+const LEARNK = 'am-learn';
+function edgeFeatures(P, res) { // P in rgb pixels; returns one feature per edge
+  const n = P.length, px = res.rgb.px, sg = Math.sign(P.reduce((t, q, i) => { const r = P[(i + 1) % n]; return t + (q[0] * r[1] - r[0] * q[1]) }, 0)) || 1;
+  const segs = ((res.bi.solarPotential || {}).roofSegmentStats || []).filter(s => s.center && s.pitchDegrees != null).map(s => ({ p: ll2px({ lat: s.center.latitude, lng: s.center.longitude }, res), az: s.azimuthDegrees || 0, pitch: s.pitchDegrees, a: (s.stats && s.stats.areaMeters2) || 0 }));
+  const xs = P.map(p => p[0]), ys = P.map(p => p[1]), reach = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 0.6;
+  return P.map((a, i) => {
+    const b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    const nx = dy / L * sg, ny = -dx / L * sg; // outward normal in image space (x east, y south)
+    const bearing = (Math.atan2(nx, -ny) * 180 / Math.PI + 360) % 360, lenFt = L * px * M2FT;
+    let best = null;
+    segs.forEach(s => { if (s.pitch < 5) return; const d = Math.hypot(s.p[0] - mx, s.p[1] - my); if (d > reach) return;
+      const inside = (s.p[0] - mx) * nx + (s.p[1] - my) * ny < 0; if (!inside) return; // plane must sit on the house side of the edge
+      const ang = Math.abs(((s.az - bearing) % 360 + 540) % 360 - 180); const sc = ang + d * px * 2; if (!best || sc < best.sc) best = { sc, ang } });
+    const flat = segs.length > 0 && segs.every(s => s.pitch < 5);
+    return { ang: best ? best.ang : null, lenFt, flat, key: (best ? 'a' + Math.min(5, Math.floor(best.ang / 15)) : flat ? 'flat' : 'none') + (lenFt < 8 ? 's' : '') };
+  });
+}
+function learned() { try { return JSON.parse(localStorage.getItem(LEARNK)) || {} } catch (e) { return {} } }
+function learnStats() { const H = learned(), b = {}; Object.values(H).forEach(h => h.forEach(([k, g]) => { const t = b[k] || (b[k] = { g: 0, n: 0 }); t.n++; if (g) t.g++ })); return { b, houses: Object.keys(H).length } }
+function guessGutters(P, res) {
+  const F = edgeFeatures(P, res), { b } = learnStats();
+  return F.map(f => { const t = b[f.key]; if (t && t.n >= 3) return t.g / t.n >= 0.5; // learned from Devon's houses
+    if (f.ang == null) return f.lenFt >= 4; // flat or unknown roof: assume gutter except tiny jogs
+    return f.ang < 40 && f.lenFt >= 3; });
+}
+function learnFrom(label, P, gut, res) { // remember this house's final gutter marks
+  if (!P || P.length < 3) return; const F = edgeFeatures(P, res), H = learned();
+  H[label] = F.map((f, i) => [f.key, gut[i] !== false ? 1 : 0]);
+  try { localStorage.setItem(LEARNK, JSON.stringify(H)) } catch (e) {}
+}
+function currentEdgesPx() { // outline of whichever view is in use, in rgb pixels
+  if (view === 'map' && G.roof) return pathArr(G.roof).map(p => ll2px({ lat: p.lat(), lng: p.lng() }, S.res));
+  return S.P;
+}
+function confirmGutters() { if (!S || !last) return; learnFrom(last.label, currentEdgesPx(), view === 'map' && G.roof ? G.gut : S.gut, S.res) }
 
 let busy = false;
 async function run(e) {
