@@ -265,7 +265,7 @@ function chooseOutline(o) {
   if (B && !edge && m2(B) < 1500 && (!a.ol || ref < SMALL && more)) return pack(b, 'whole', { solarPartial: !!more }); // step outside the box
   return pack(a, 'trace', { cutoff: !!more, small: !!ref && ref < SMALL && (!a.ol || !!more) });
 }
-window.__am = { calibrate, get CAL() { return CAL }, get OVER() { return OVER }, pickFootprint, chooseOutline, rowsToBook, parseCSV, readXlsx, importFile, addToBook, book, errorBand, boxOutline, refineByHeight, edgeFeatures, guessGutters, learnStats, llToUtm, ll2px, get G() { return G }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
+window.__am = { graphText, shapeFt, calibrate, get CAL() { return CAL }, get OVER() { return OVER }, pickFootprint, chooseOutline, rowsToBook, parseCSV, readXlsx, importFile, addToBook, book, errorBand, boxOutline, refineByHeight, edgeFeatures, guessGutters, learnStats, llToUtm, ll2px, get G() { return G }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
 
 // ---- picture + editable outline ----
 // S holds the live outline in image pixels. Edges flagged false in S.gut have no gutter (gable ends, porches).
@@ -389,11 +389,11 @@ function report() {
     '<tr><td>Outline</td><td>' + (m.src === 'map' ? 'Live map: walls ' + (m.wallSet ? 'traced on Map view' : m.wallFP ? 'from Google\'s building outline' : 'estimated ' + OVER + ' ft in') : (edited ? 'Fixed by hand on photo' : res.kind === 'footprint' ? 'Google\'s building outline plus ' + OVER + ' ft overhang' : 'As Google traced it')) + '</td></tr>' +
     '</tbody></table>' +
     '<p class="hint">' + (m.src === 'map' ? 'Green = roof edge (match it on Satellite). White = walls (match the gray building on Map view). Orange = no gutter.' : 'Green = roof edge with gutter. Orange dashed = no gutter. Dashed white = structure, ' + (m.wallFP ? 'from Google\'s building outline.' : 'estimated ' + OVER + ' ft inside the roof edge.')) + ' Check one wall on site.</p>' +
-    '<div class="row"><button class="pri" id="copy">Copy for the notes</button><button id="copyimg">Copy picture</button></div>' +
+    '<div class="row"><button class="pri" id="copy">Copy for the notes</button><button id="copygraph">Copy for the graph</button><button id="copyimg">Copy picture</button></div>' +
     '<div class="card test"><h2>Check against your own number</h2><label class="hint" for="hand">Your structure LF for this house (from your graph)</label>' +
     '<div class="row"><input id="hand" type="number" inputmode="decimal" min="1" step="any" placeholder="e.g. 148" style="flex:1 1 8em"><button id="savetest">Save to test list</button></div>' +
     '<p id="diff" class="hint" aria-live="polite"></p><div id="tests"></div></div>';
-  $('copy').onclick = copyNotes; $('copyimg').onclick = copyPic;
+  $('copy').onclick = copyNotes; $('copygraph').onclick = copyGraph; $('copyimg').onclick = copyPic;
   const h = $('hand'), prev = tests().find(t => t.label === last.label); if (prev) h.value = prev.hand;
   h.oninput = showDiff; $('savetest').onclick = saveTest; showDiff(); showTests();
 }
@@ -442,6 +442,26 @@ function notesText() {
     .concat(L.slopeSF ? ['Sloped roof surface: ' + n0(L.slopeSF) + ' sq ft'] : [], L.pitch ? ['Average pitch: about ' + L.rise + '/12'] : [], ['Source: Magic Measure (Google Solar API roof data)' + (L.src === 'map' ? ', checked on Google satellite and map view' : '') + (L.edited ? ', outline adjusted by hand' : '') + '. Verify on site.']).join('\n');
 }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); return true } catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy') } catch (x) {} a.remove(); return ok } }
+// ---- Copy for the graph: the numbers plus the outlines in feet (north up, y down), for the Property graph to draw on its grid.
+// Only shapes leave the page, never imagery: map tiles can't be copied into another page.
+function shapeFt() {
+  if (view === 'map' && G.roof) {
+    const r = pathArr(G.roof), w = pathArr(G.wall); if (r.length < 3) return null;
+    const lat0 = r[0].lat(), lng0 = r[0].lng(), R = 6371008.8 * M2FT, k = Math.PI / 180, c = Math.cos(lat0 * k);
+    const f = p => [(p.lng() - lng0) * k * R * c, -(p.lat() - lat0) * k * R];
+    return { roof: r.map(f), wall: w.length > 2 ? w.map(f) : null };
+  }
+  if (!S || S.P.length < 3) return null;
+  return { roof: S.P.map(p => [ftOf(p[0]), ftOf(p[1])]), wall: wallPx().map(p => [ftOf(p[0]), ftOf(p[1])]) };
+}
+function graphText() {
+  const sh = shapeFt(); if (!sh) return notesText();
+  const all = sh.roof.concat(sh.wall || []), cx = (Math.min(...all.map(p => p[0])) + Math.max(...all.map(p => p[0]))) / 2, cy = (Math.min(...all.map(p => p[1])) + Math.max(...all.map(p => p[1]))) / 2;
+  const q = P => P && P.map(p => [Math.round((p[0] - cx) * 100) / 100, Math.round((p[1] - cy) * 100) / 100]);
+  const gut = (view === 'map' && G.roof ? G.gut : S.gut) || [];
+  return notesText() + '\nMM-SHAPE ' + JSON.stringify({ v: 1, roof: q(sh.roof), wall: q(sh.wall), gut: sh.roof.map((_, i) => gut[i] !== false), walls: last && last.wallSet ? 'traced' : last && last.wallFP ? 'outline' : 'est' });
+}
+async function copyGraph() { confirmGutters(); status(await copyText(graphText()) ? 'Copied. In the Property graph, tap Totals, then Paste Magic Measure numbers.' : 'Copy was blocked.') }
 async function copyNotes() { confirmGutters(); status(await copyText(notesText()) ? 'Copied. Paste or type these into Notes Builder.' : 'Copy was blocked.') }
 async function copyPic() { const m = mode, keep = meas; mode = 'pic'; draw(); try { const b = await new Promise(r => $('cv').toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); status('Picture copied.') } catch (e) { status('This browser blocked copying the picture. Take a screenshot instead.', true) } mode = m; meas = keep; draw() }
 
