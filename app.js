@@ -71,7 +71,8 @@ async function archiveSave() {
   if (!RUN || !last || !S) return; const run = RUN, L = last, sh = shapeLL(), k = houseKey(L.label); if (!k || !sh) return;
   const old = await houseGet(L.label) || { k, label: L.label, first: run.t, runs: [] }, fin = nums(L), t = tests().find(x => x.label === L.label);
   const runs = (old.runs || []).filter(x => x.t !== run.t); runs.push({ t: run.t, auto: run.auto, final: fin, restored: !!run.restored }); while (runs.length > 20) runs.shift();
-  const rec = Object.assign(old, { label: L.label, addr: run.addr || old.addr || '', updated: Date.now(), auto: run.restored && old.auto ? old.auto : run.auto, final: fin, shape: sh, hand: t ? t.hand : old.hand || null,
+  const bp = houseKey(L.label) in BPCT ? BPCT[houseKey(L.label)] : old.basePct || 0;
+  const rec = Object.assign(old, { basePct: bp, label: L.label, addr: run.addr || old.addr || '', updated: Date.now(), auto: run.restored && old.auto ? old.auto : run.auto, final: fin, shape: sh, hand: t ? t.hand : old.hand || null,
     imagery: L.date ? [L.date.year, L.date.month, L.date.day].filter(Boolean).join('-') : old.imagery || '', q: L.q || old.q || '', runs });
   await housePut(rec); ARCH = await housesAll(); showArchive(); calibrate();
 }
@@ -85,7 +86,7 @@ function restoreShape(rec, res) {
 // Your on-site numbers are the ground truth. Attic and basement/crawl can't be seen from above, so they're estimated as a share
 // of the structure footprint; the share is learned from your saved houses (same foundation and stories first), else a default.
 const FOUND = { basement: 'Basement', crawl: 'Crawl space', slab: 'Slab', mixed: 'Basement + crawl' }, DEF_RATIO = { attic: 0.9, base: 0.9 };
-let ACTD = {}; // what you've typed but not saved yet, per house, so live-map edits don't wipe it
+let ACTD = {}, BPCT = {}; // BPCT: basement/crawl % of the structure footprint you picked, per house // what you've typed but not saved yet, per house, so live-map edits don't wipe it
 const curHouse = () => last ? ARCH.find(h => h.k === houseKey(last.label)) : null;
 function ratio(kind, found, stories, skipK) { // kind: attic | base. Median of your on-site sq ft / structure sq ft
   const med = a => { const b = a.slice().sort((x, y) => x - y), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2 };
@@ -94,9 +95,9 @@ function ratio(kind, found, stories, skipK) { // kind: attic | base. Median of y
   for (const [ok, why] of tries) { const L = S0.filter(ok); if (L.length >= 3) return { r: med(L.map(x => x.r)), n: L.length, why } }
   return { r: DEF_RATIO[kind], n: 0, why: 'default until 3 houses have your on-site numbers' };
 }
-function footEst(wallSF, act, skipK) {
-  const f = act && act.found || '', s = act && act.stories || '', a = ratio('attic', f, s, skipK), b = ratio('base', f, s, skipK);
-  return { attic: wallSF * a.r, atticWhy: a, base: f === 'slab' ? 0 : wallSF * b.r, baseWhy: b, slab: f === 'slab' };
+function footEst(wallSF, act, skipK, pct) {
+  const f = act && act.found || '', s = act && act.stories || '', a = ratio('attic', f, s, skipK), b = pct ? { r: pct / 100, n: 0, why: 'you picked ' + pct + '%' } : ratio('base', f, s, skipK);
+  return { attic: wallSF * a.r, atticWhy: a, base: f === 'slab' && !pct ? 0 : wallSF * b.r, baseWhy: b, slab: f === 'slab' && !pct, pct };
 }
 function actHTML(L) {
   const h = curHouse(), a = Object.assign({}, h && h.actual || {}, ACTD[houseKey(L.label)] || {}), t = tests().find(x => x.label === L.label), v = k => a[k] != null && a[k] !== '' ? esc(a[k]) : '';
@@ -501,7 +502,8 @@ function report0() {
   const rise = pitch ? Math.round(Math.tan(pitch * Math.PI / 180) * 12) : 0;
   const E = errorBand(res, m);
   if ($('hand') && last && last.label === res.label) ACTD[houseKey(res.label)] = readAct(); // keep what's typed while the outline changes
-  const ch = ARCH.find(h => h.k === houseKey(res.label)), fe = footEst(wallSF, Object.assign({}, ch && ch.actual || {}, ACTD[houseKey(res.label)] || {}), houseKey(res.label));
+  const hk0 = houseKey(res.label), ch = ARCH.find(h => h.k === hk0); if (!(hk0 in BPCT) && ch && ch.basePct) BPCT[hk0] = ch.basePct;
+  const fe = footEst(wallSF, Object.assign({}, ch && ch.actual || {}, ACTD[hk0] || {}), hk0, BPCT[hk0] || 0);
   last = { atticSF: fe.attic, baseSF: fe.base, E, forced: res.forced, spouts, label: res.label, src: m.src, wallSet: !!m.wallSet, wallFP: !!m.wallFP, small: res.small, roofLF, gutLF, noGut, roofSF, wallLF, wallSF, slopeSF, groundSF, pitch, rise, segs: segs.length, date: res.bi.imageryDate, q: res.bi.imageryQuality, sides, edited };
   const d = last.date ? [last.date.month, last.date.day, last.date.year].filter(Boolean).join('/') : '';
   $('out').innerHTML =
@@ -516,7 +518,7 @@ function report0() {
     '<tr><td>Gutter edges</td><td>' + (ls.houses ? 'Guessed from roof slopes + your ' + ls.houses + ' saved house' + (ls.houses > 1 ? 's' : '') : 'Guessed from roof slopes') + '. Tap Gutters on/off to fix.</td></tr>' +
     '<tr><td>Roof edge, all sides</td><td>' + n0(roofLF) + ' LF</td></tr>' +
     '<tr><td>Attic sq ft (est.)</td><td>' + n0(fe.attic) + '<small class="hint"> · ' + Math.round(fe.atticWhy.r * 100) + '% of structure, ' + esc(fe.atticWhy.why) + '</small></td></tr>' +
-    '<tr><td>Basement / crawl sq ft (est.)</td><td>' + (fe.slab ? 'none (slab)' : n0(fe.base) + '<small class="hint"> · ' + Math.round(fe.baseWhy.r * 100) + '% of structure, ' + esc(fe.baseWhy.why) + '</small>') + '</td></tr>' +
+    '<tr><td>Basement / crawl sq ft (est.)<div class="pcts" role="group" aria-label="Basement or crawl space, share of the foundation">' + [100, 75, 50, 25].map(v => '<button type="button" data-bpct="' + v + '" aria-pressed="' + (fe.pct === v) + '">' + v + '%</button>').join('') + '</div></td><td>' + (fe.slab ? 'none (slab)' : n0(fe.base) + '<small class="hint"> · ' + Math.round(fe.baseWhy.r * 100) + '% of the ' + n0(wallSF) + ' sq ft foundation, ' + esc(fe.baseWhy.why) + (fe.pct ? '' : '. Tap a % to set it') + '</small>') + '</td></tr>' +
     '<tr><td>Roof footprint (from above)</td><td>' + n0(roofSF) + ' sq ft</td></tr>' +
     (groundSF ? '<tr><td>Google\'s roof footprint</td><td>' + n0(groundSF) + ' sq ft</td></tr>' : '') +
     (slopeSF ? '<tr><td>Sloped roof surface' + (part ? ' (est. from pitch)' : '') + '</td><td>' + n0(slopeSF) + ' sq ft</td></tr>' : '') +
@@ -533,6 +535,7 @@ function report0() {
     '<div class="row"><button class="pri" id="copy">Copy for the notes</button><button id="copygraph">Copy for the graph</button><button id="copyimg">Copy picture</button></div>' +
     actHTML(last);
   $('copy').onclick = copyNotes; $('copygraph').onclick = copyGraph; $('copyimg').onclick = copyPic;
+  document.querySelectorAll('[data-bpct]').forEach(b => b.onclick = () => { const v = +b.dataset.bpct; BPCT[hk0] = BPCT[hk0] === v ? 0 : v; report() }); // tap again to go back to the learned estimate
   $('hand').oninput = showDiff; $('savetest').onclick = saveActual; showDiff(); showTests();
   ['a-found', 'a-st'].forEach(id => $(id).onchange = () => { ACTD[houseKey(res.label)] = readAct(); report() }); // estimates follow foundation and stories
 }
