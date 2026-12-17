@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#0b0d0f">
-<title>Roof auto-measure</title>
+<title>Magic Measure</title>
 <style>
 :root{color-scheme:dark;--bg:#121416;--card:#1c2024;--ink:#e6e2d8;--mute:#a3a9ae;--line:#343a40;--acc:#d79a2b;--on:#e0a84a;--red:#ff7a4d}
 *{box-sizing:border-box;min-width:0}
@@ -30,11 +30,12 @@ h2{font-size:18px;margin:0 0 10px}
 .kpis b{display:block;font-size:28px;color:var(--on);line-height:1.1}.kpis small{font-size:12.5px;color:var(--mute)}
 table{width:100%;border-collapse:collapse;margin:12px 0;font-size:15px}td{padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:top}td:last-child{text-align:right}
 .warn{color:var(--red);text-align:left!important;font-weight:600}.hint{color:var(--mute);font-size:14px}.row{display:flex;flex-wrap:wrap;gap:8px}
-.test{margin-top:16px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.test{margin-top:16px}.bookbox{margin-top:10px}.bookbox summary{cursor:pointer;font-weight:600;min-height:30px}textarea{width:100%;font:15px inherit;font-family:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin:6px 0}.filebtn{position:relative;display:inline-flex;align-items:center;min-height:46px;padding:8px 16px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:#121416;font-weight:600;cursor:pointer}.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
 </style>
 </head>
 <body>
-<header><h1>Roof auto-measure</h1><button id="chkey" type="button">Key</button></header>
+<header><h1>Magic Measure</h1><button id="chkey" type="button">Key</button></header>
 <section id="keybox" hidden><div class="card">
 <h2>Google API key</h2>
 <p class="hint">Paste the key from Google Cloud (APIs &amp; Services › Credentials). It's saved only in this browser on this device and is sent only to Google.</p>
@@ -42,9 +43,13 @@ table{width:100%;border-collapse:collapse;margin:12px 0;font-size:15px}td{paddin
 <p class="hint">Needs Geocoding API and Solar API turned on. <button type="button" id="forget">Forget saved key</button></p>
 </div></section>
 <main id="main" hidden>
-<form id="f"><input id="addr" type="text" autocomplete="street-address" placeholder="Address, town, state" aria-label="Property address">
+<form id="f"><input id="addr" type="text" list="booklist" autocomplete="off" placeholder="Address, or start typing a street, town or customer name" aria-label="Property address"><datalist id="booklist"></datalist>
 <select id="detail" aria-label="Outline detail"><option value="normal">Normal detail</option><option value="fine">Fine (more corners)</option><option value="rough">Rough (fewer corners)</option></select>
 <button class="pri" id="go">Measure</button></form>
+<details class="card bookbox"><summary>Address book (from the Prospector) · <span id="bookn"></span></summary>
+<p class="hint">Load the same report files you use in the Prospector (.xlsx or .csv: Backlog, Leads, Cross-marketing, Callbacks…), or the Prospector's saved-reports .json. Addresses stay only in this browser on this device; nothing is uploaded.</p>
+<div class="row"><label class="filebtn"><span>Load report files</span><input type="file" id="bookfile" accept=".xlsx,.csv,.json,.txt" multiple></label><button type="button" id="bookclear">Clear address book</button></div>
+<p class="hint">Or paste addresses, one per line (or a copied spreadsheet with headers):</p><textarea id="bookta" rows="3" aria-label="Paste addresses"></textarea><div class="row"><button type="button" id="bookpaste">Save pasted addresses</button></div></details>
 <p class="status" id="status" aria-live="polite"></p>
 <div class="grid"><div id="cvwrap" hidden><div class="tools views" role="group" aria-label="View"><button type="button" id="v-photo" aria-pressed="true">Roof photo</button><button type="button" id="v-map" aria-pressed="false">Live map (Satellite + Map)</button></div>
 <div id="cvbox"><div class="tools" role="group" aria-label="Picture tools"><button type="button" id="m-move" aria-pressed="true">Fix corners</button><button type="button" id="m-gut" aria-pressed="false">Gutters on/off</button><button type="button" id="m-meas" aria-pressed="false">Measure</button><button type="button" id="reset">Reset</button></div><p class="hint" id="modehint"></p><canvas id="cv" aria-label="Aerial roof image with the measured outline"></canvas></div>

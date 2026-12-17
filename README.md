@@ -1,4 +1,4 @@
-# Roof auto-measure
+# Magic Measure (roof auto-measure)
 
 Type an address and get the roof edge (gutter line) in linear feet, the estimated structure linear feet and square feet, roof footprint, sloped roof area and pitch. Uses Google's Geocoding API and Solar API (building insights + roof mask). Companion to the Property graph and Customer Notes Builder.
 
@@ -16,3 +16,7 @@ Type an address and get the roof edge (gutter line) in linear feet, the estimate
 ## Live map (Satellite + Map)
 
 Tap **Live map** after a measure. The roof outline (green) and wall outline (white) sit on a live Google map. Match the green line to the roof edge on **Satellite**, and the white line to the gray building outline on **Map** view; the white line then gives structure LF and sq ft instead of the 1.25 ft estimate. Gutters on/off, Remove corner and Measure work on the map too. Needs Maps JavaScript API enabled on the key.
+
+## Address book
+
+Open **Address book** and load the report files you use in the Prospector (.xlsx/.csv, or its saved-reports .json), or paste addresses. Then type a street, town or customer name in the address box to pick one. The address book is kept only in that browser (localStorage); it is never uploaded or stored in this repo.

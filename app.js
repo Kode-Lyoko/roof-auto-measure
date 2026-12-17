@@ -1,4 +1,4 @@
-// Roof auto-measure: address -> Google Geocoding -> Solar API building insights + roof mask -> roof outline in feet.
+// Magic Measure (roof auto-measure): address -> Google Geocoding -> Solar API building insights + roof mask -> roof outline in feet.
 // The API key is typed once and kept only in this browser (localStorage). Nothing is sent anywhere but Google.
 {
 const $ = id => document.getElementById(id);
@@ -207,7 +207,7 @@ function outline(mask, w, h, pxM, detail, clip) {
   let P = dp(raw, eps); if (P.length >= 4) P = square(P);
   return { px: P, ft: P.map(p => [p[0] * pxM * M2FT, p[1] * pxM * M2FT]) };
 }
-window.__am = { errorBand, boxOutline, refineByHeight, edgeFeatures, guessGutters, learnStats, llToUtm, ll2px, get G() { return G }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
+window.__am = { rowsToBook, parseCSV, readXlsx, importFile, addToBook, book, errorBand, boxOutline, refineByHeight, edgeFeatures, guessGutters, learnStats, llToUtm, ll2px, get G() { return G }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
 
 // ---- picture + editable outline ----
 // S holds the live outline in image pixels. Edges flagged false in S.gut have no gutter (gable ends, porches).
@@ -362,7 +362,7 @@ function notesText() {
   const L = last; if (!L) return '';
   const up = v => n0(Math.ceil(v - .05));
   return [L.label, (L.forced ? 'FORCED ESTIMATE (roof not traced, from Google building box)\n' : '') + 'Gutters: ' + up(L.gutLF) + ' LF ±' + Math.round(L.E.gut) + '%' + (L.noGut ? ' (' + L.noGut + ' roof edge' + (L.noGut > 1 ? 's' : '') + ' without gutter)' : ''), 'Downspouts (est.): ' + L.spouts, 'Roof edge, all sides: ' + up(L.roofLF) + ' LF', (L.wallSet ? 'Structure (traced on map): ' : 'Structure (est. ' + OVER + ' ft inside roof edge): ') + up(L.wallLF) + ' LF ±' + Math.round(L.E.lf) + '%', 'Structure sq ft' + (L.wallSet ? '' : ' (est.)') + ': ' + n0(L.wallSF) + ' ±' + Math.round(L.E.sf) + '%', 'Roof footprint: ' + n0(L.roofSF) + ' sq ft']
-    .concat(L.slopeSF ? ['Sloped roof surface: ' + n0(L.slopeSF) + ' sq ft'] : [], L.pitch ? ['Average pitch: about ' + L.rise + '/12'] : [], ['Source: Google Solar API roof data' + (L.src === 'map' ? ', checked on Google satellite and map view' : '') + (L.edited ? ', outline adjusted by hand' : '') + '. Verify on site.']).join('\n');
+    .concat(L.slopeSF ? ['Sloped roof surface: ' + n0(L.slopeSF) + ' sq ft'] : [], L.pitch ? ['Average pitch: about ' + L.rise + '/12'] : [], ['Source: Magic Measure (Google Solar API roof data)' + (L.src === 'map' ? ', checked on Google satellite and map view' : '') + (L.edited ? ', outline adjusted by hand' : '') + '. Verify on site.']).join('\n');
 }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); return true } catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy') } catch (x) {} a.remove(); return ok } }
 async function copyNotes() { confirmGutters(); status(await copyText(notesText()) ? 'Copied. Paste or type these into Notes Builder.' : 'Copy was blocked.') }
@@ -520,9 +520,75 @@ function errorBand(res, m) {
 const pm = (v, p) => n0(v) + ' ±' + Math.round(p) + '%';
 const rng = (v, p) => n0(v * (1 - p / 100)) + '–' + n0(v * (1 + p / 100));
 
+// ---- address book: addresses from the Prospector's report files, kept only in this browser (never uploaded) ----
+const BOOKK = 'am-book';
+function book() { try { return JSON.parse(localStorage.getItem(BOOKK)) || [] } catch (e) { return [] } }
+const H = s => String(s == null ? '' : s).trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+function rowsToBook(rows) { // rows[0] = header row of a company report (same columns the Prospector reads)
+  if (!rows || rows.length < 2) return [];
+  let hi = rows.findIndex((r, i) => i < 12 && Array.isArray(r) && r.filter(c => /addr|city|zip|street/i.test(String(c || ''))).length >= 2); if (hi < 0) return [];
+  const hd = rows[hi].map(H), col = (...names) => { for (const n of names) { const i = hd.indexOf(n); if (i >= 0) return i } return -1 };
+  const c = { num: col('siteaddressstreetnumber', 'streetnumber'), st: col('siteaddressstreetname', 'streetname'), suf: col('siteaddressstreetsuffix', 'streetsuffix'),
+    full: col('siteaddress', 'address', 'contactaddress', 'serviceaddress', 'addressline1', 'street'), city: col('siteaddresscity', 'city', 'sitecity'), state: col('siteaddressstate', 'state'), zip: col('siteaddresszip', 'zip', 'zipcode', 'postalcode'),
+    fn: col('sitefirstname', 'firstname', 'accountfirstname'), ln: col('sitelastname', 'lastname', 'accountlastname'), nm: col('customername', 'accountname', 'sitename', 'thename', 'name', 'sitebusinessname', 'accountbusinessname') };
+  const v = (r, i) => i >= 0 && r[i] != null ? String(r[i]).trim() : '', out = [];
+  for (const r of rows.slice(hi + 1)) { if (!Array.isArray(r)) continue;
+    let street = v(r, c.num) && v(r, c.st) ? [v(r, c.num), v(r, c.st), v(r, c.suf)].filter(Boolean).join(' ') : v(r, c.full); if (!/\d/.test(street)) continue;
+    let zip = v(r, c.zip).replace(/\.0$/, ''); if (/^\d{4}$/.test(zip)) zip = '0' + zip;
+    const addr = [street, v(r, c.city), [v(r, c.state) || (v(r, c.city) ? 'NJ' : ''), zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+    const name = v(r, c.fn) || v(r, c.ln) ? [v(r, c.fn), v(r, c.ln)].filter(Boolean).join(' ') : v(r, c.nm);
+    out.push([addr.replace(/\s+/g, ' '), name.replace(/\s+/g, ' ')]) }
+  return out;
+}
+function parseCSV(t) { const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) { const ch = t[i];
+    if (q) { if (ch === '"') { if (t[i + 1] === '"') { f += '"'; i++ } else q = false } else f += ch }
+    else if (ch === '"') q = true; else if (ch === ',' || ch === '\t') { row.push(f); f = '' } else if (ch === '\n' || ch === '\r') { if (ch === '\r' && t[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = '' } else f += ch }
+  if (f || row.length) { row.push(f); rows.push(row) } return rows }
+async function unzip(buf) { // minimal .zip reader (stored + deflate) for .xlsx files
+  const d = new DataView(buf), u8 = new Uint8Array(buf), files = {}; let e = buf.byteLength - 22; while (e > 0 && d.getUint32(e, true) !== 0x06054b50) e--;
+  let p = d.getUint32(e + 16, true); const n = d.getUint16(e + 10, true), td = new TextDecoder();
+  for (let k = 0; k < n; k++) { const m = d.getUint16(p + 10, true), cs = d.getUint32(p + 20, true), nl = d.getUint16(p + 28, true), xl = d.getUint16(p + 30, true), cl = d.getUint16(p + 32, true), lo = d.getUint32(p + 42, true), name = td.decode(u8.subarray(p + 46, p + 46 + nl));
+    files[name] = { m, cs, lo }; p += 46 + nl + xl + cl }
+  return async name => { const f = files[name]; if (!f) return null; const ln = d.getUint16(f.lo + 26, true), lx = d.getUint16(f.lo + 28, true), data = u8.subarray(f.lo + 30 + ln + lx, f.lo + 30 + ln + lx + f.cs);
+    if (f.m === 0) return td.decode(data); const s = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')); return td.decode(await new Response(s).arrayBuffer()) };
+}
+async function readXlsx(buf) {
+  const get = await unzip(buf), xml = s => new DOMParser().parseFromString(s, 'application/xml');
+  const ss = await get('xl/sharedStrings.xml'), strs = ss ? [...xml(ss).getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
+  const wb = xml(await get('xl/workbook.xml') || ''), rels = xml(await get('xl/_rels/workbook.xml.rels') || ''), first = wb.getElementsByTagName('sheet')[0];
+  let path = 'xl/worksheets/sheet1.xml'; if (first) { const id = first.getAttribute('r:id'), rel = [...rels.getElementsByTagName('Relationship')].find(r => r.getAttribute('Id') === id); if (rel) path = 'xl/' + rel.getAttribute('Target').replace(/^\/?xl\//, '') }
+  const sh = xml(await get(path) || ''), rows = [];
+  for (const r of sh.getElementsByTagName('row')) { const row = []; for (const c of r.getElementsByTagName('c')) { const ref = c.getAttribute('r') || '', col = ref.replace(/\d+/g, '').split('').reduce((t, ch) => t * 26 + ch.charCodeAt(0) - 64, 0) - 1, t = c.getAttribute('t'), vEl = c.getElementsByTagName('v')[0], isEl = c.getElementsByTagName('is')[0];
+      row[col] = t === 's' ? strs[+vEl.textContent] : t === 'inlineStr' ? (isEl ? isEl.textContent : '') : vEl ? vEl.textContent : '' } rows.push(row) }
+  return rows;
+}
+async function importFile(file) {
+  const nm = file.name.toLowerCase(); let found = [];
+  if (nm.endsWith('.xlsx')) found = rowsToBook(await readXlsx(await file.arrayBuffer()));
+  else if (nm.endsWith('.json')) { const j = JSON.parse(await file.text()); // Prospector shape {files:{name:[rows]}} or any rows array
+    const sets = j && j.files ? Object.values(j.files) : Array.isArray(j) ? [j] : []; sets.forEach(rows => { found = found.concat(rowsToBook(rows)) }) }
+  else found = rowsToBook(parseCSV(await file.text()));
+  return found;
+}
+function addToBook(found) {
+  const B = book(), seen = new Map(B.map(b => [H(b[0]), b])); let added = 0;
+  found.forEach(([a, n]) => { const k = H(a); if (!k) return; const old = seen.get(k); if (!old) { const e = [a, n]; B.push(e); seen.set(k, e); added++ } else if (n && !old[1]) old[1] = n });
+  try { localStorage.setItem(BOOKK, JSON.stringify(B)) } catch (e) { status('This browser is out of room for the address book.', true) }
+  showBook(); return added;
+}
+function pasteToBook(t) { const lines = t.split(/\n+/).map(s => s.trim()).filter(s => /\d/.test(s)); if (lines.length && /addr|street|city|zip/i.test(lines[0] + t.split('\n')[0])) return addToBook(rowsToBook(parseCSV(t))); return addToBook(lines.map(l => [l, ''])) }
+function showBook() { const n = book().length; $('bookn').textContent = n ? n.toLocaleString('en-US') + ' addresses saved on this device' : 'No addresses loaded yet' }
+function suggest() { // type-ahead: matches street, town, zip or customer name; top 40
+  const q = $('addr').value.trim().toLowerCase(), dl = $('booklist'); if (q.length < 2) { dl.innerHTML = ''; return }
+  const words = q.split(/\s+/), out = [];
+  for (const [a, n] of book()) { const hay = (a + ' ' + n).toLowerCase(); if (words.every(w => hay.includes(w))) { out.push([a, n]); if (out.length >= 40) break } }
+  dl.innerHTML = out.map(([a, n]) => '<option value="' + esc(a) + '">' + esc(n) + '</option>').join('');
+}
+
 let busy = false;
 async function run(e) {
-  e && e.preventDefault(); if (busy) return; const addr = $('addr').value.trim(); if (!addr) return;
+  e && e.preventDefault(); if (busy) return; const addr = $('addr').value.trim().split(' — ')[0]; if (!addr) return;
   if (!key) return showKey(true);
   busy = true; $('go').disabled = true; $('out').innerHTML = ''; $('cvwrap').hidden = true;
   try {
@@ -565,6 +631,11 @@ $('reset').onclick = () => S && resetOutline();
 ['satellite', 'roadmap'].forEach(k => $('mt-' + k).onclick = () => G.map && mapType(k));
 $('mreset').onclick = resetMap;
 const cv = $('cv'); cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+$('addr').addEventListener('input', suggest);
+$('bookfile').addEventListener('change', async e => { const fs = [...e.target.files]; let add = 0, rows = 0; for (const f of fs) { try { const found = await importFile(f); rows += found.length; add += addToBook(found) } catch (x) { status('Couldn\'t read ' + f.name + '. Use .xlsx, .csv or the Prospector\'s .json.', true) } } e.target.value = ''; if (rows) status('Found ' + rows.toLocaleString('en-US') + ' addresses, ' + add.toLocaleString('en-US') + ' new. Start typing a street, town or name.'); else if (fs.length) status('No addresses found in that file. It needs address, city or zip columns.', true) });
+$('bookpaste').onclick = () => { const t = $('bookta').value; if (!t.trim()) return; const n = pasteToBook(t); $('bookta').value = ''; status(n + ' new addresses saved.') };
+$('bookclear').onclick = () => { try { localStorage.removeItem(BOOKK) } catch (x) {} showBook(); status('Address book cleared on this device.') };
+showBook();
 $('chkey').onclick = () => showKey(true);
 $('forget').onclick = () => { key = ''; try { localStorage.removeItem(KEYK) } catch (x) {} showKey(true) };
 showKey(!key);
