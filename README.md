@@ -26,3 +26,14 @@ Tap **Live map** after a measure. The roof outline (green) and wall outline (whi
 ## Address book
 
 Open **Address book** and load the report files you use in the Prospector (.xlsx/.csv, or its saved-reports .json), or paste addresses. Then type a street, town or customer name in the address box to pick one. The address book is kept only in that browser (localStorage); it is never uploaded or stored in this repo.
+
+## Archive and on-site numbers
+
+Every measurement is saved in the browser's IndexedDB on this device (database `magic-measure`):
+
+- `houses`: one record per address with Google's first numbers ("auto"), the latest numbers and outline after your fixes ("final"), up to 20 past runs, and the on-site numbers you enter (structure LF, gutter LF, attic and basement/crawl sq ft, foundation, stories, gutter edges checked). Measuring the same address again reopens your last outline. Tick "Ask Google again" to start over.
+- `net`: Google's raw answers (address lookup, building outline, Solar roof data and images), reused so a repeat measure needs no Google calls. Google's Maps Platform terms allow caching these for at most 30 days, so they are deleted after 30 days. A saved outline you never fixed is dropped after 30 days too, but its numbers are kept.
+
+Attic and basement/crawl sq ft are estimated as a share of the structure footprint. The share is learned from houses with on-site numbers: the same foundation and stories first, then the same foundation, then all houses. Until 3 houses have numbers, it defaults to 90%. The archive card shows the average miss for each item against your on-site numbers, with the last 10 houses compared to earlier ones. Houses whose walls you traced on the live map also feed the overhang calibration.
+
+"Save archive file" exports `houses` as JSON, for a backup or to send to Claude. "Load archive file" merges a file back in. Safari can clear site data after about a week without a visit, unless the page is added to the Home Screen.

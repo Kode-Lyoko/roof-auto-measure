@@ -54,6 +54,8 @@ def measure(page, bi, foot, roofs, layers=True, maps=True):
         if '/maps/api/js' in u and maps: return route.fulfill(content_type='text/javascript', body=MAPS.replace('CB', 'window.' + q['callback'][0] + '()' if 'callback' in q else ''))
         route.abort()
     page.unroute_all(); page.route('**/*', handle); page.goto(BASE); page.evaluate("localStorage.setItem('am-key','test')"); page.reload()
+    # every scenario reuses the same address, so skip the on-device archive (it would reopen the previous scenario's house)
+    page.evaluate("document.getElementById('fresh').click()")
     page.fill('#addr', '1 Sample Rd'); page.click('#go')
     page.wait_for_function("!document.getElementById('go').disabled", timeout=60000)
     r = page.evaluate("(()=>{const a=window.__am.last,S=window.__am.S;return a&&{src:a.src,wall:a.wallLF,roof:a.roofLF,err:a.E.lf,small:!!a.small,forced:a.forced||'',kind:S.res.kind,fp:a.wallFP,text:document.getElementById('out').innerText,status:document.getElementById('status').innerText}})()")

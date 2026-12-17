@@ -15,6 +15,7 @@ function status(t, bad) { const s = $('status'); s.textContent = t; s.className 
 function showKey(on) { $('keybox').hidden = !on; $('main').hidden = on; if (on) $('keyin').focus() }
 
 async function gget(url, what) {
+  const ck = netKey(url), hit = await netGet(ck); if (hit) return new Response(hit.body);
   let r;
   try { r = await fetch(url) } catch (e) { throw new Error(what + ': network error. Check your connection.') }
   if (!r.ok) {
@@ -23,11 +24,145 @@ async function gget(url, what) {
     if (r.status === 403) throw new Error(what + ': the key was refused (' + (m || 'permission denied') + '). Check the API is enabled and the key allows this site.');
     throw new Error(what + ' failed (' + r.status + ')' + (m ? ': ' + m : ''));
   }
+  try { netPut(ck, await r.clone().arrayBuffer()) } catch (e) {}
   return r;
+}
+// ---- archive: every measurement is kept on this device (IndexedDB), for speed and to learn from (Devon, Dec 17 2026) ----
+// houses: your own measurements (numbers, final roof/wall outlines, gutter marks, your hand LF), kept until you delete them.
+// net: Google's raw answers (address lookup, building outline, roof data, roof images). A house measured again opens from these
+// with no waiting. Google's terms allow caching them for 30 days at most, so they're deleted after 30 days.
+const RAW_DAYS = 30, DAY = 864e5;
+let dbP = null, FRESH = false, HITS = 0, MISSES = 0;
+function db() {
+  if (dbP) return dbP;
+  dbP = new Promise((ok, bad) => { let r; try { r = indexedDB.open('magic-measure', 1) } catch (e) { return bad(e) }
+    r.onupgradeneeded = () => { const d = r.result; ['net', 'houses'].forEach(n => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: 'k' }) }) };
+    r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); r.onblocked = () => bad(new Error('blocked')) }).catch(() => null);
+  return dbP;
+}
+async function idb(store, mode, fn) {
+  const d = await db(); if (!d) return null;
+  return new Promise(ok => { let out = null; try { const tx = d.transaction(store, mode), q = fn(tx.objectStore(store)); if (q) q.onsuccess = () => { out = q.result }; tx.oncomplete = () => ok(out); tx.onerror = tx.onabort = () => ok(null) } catch (e) { ok(null) } });
+}
+const netKey = (url, body) => url.replace(/([?&])key=[^&]*(&|$)/, '$1').replace(/[?&]$/, '') + (body ? ' ' + body : '');
+async function netGet(k) { if (FRESH) return null; const v = await idb('net', 'readonly', s => s.get(k)); if (v && Date.now() - v.t < RAW_DAYS * DAY) { HITS++; return v } MISSES++; return null }
+function netPut(k, body) { return idb('net', 'readwrite', s => { s.put({ k, t: Date.now(), body }) }) }
+function netDel(k) { return idb('net', 'readwrite', s => { s.delete(k) }) }
+async function purgeOld() { // Google's own outline (not fixed by you) counts as Google data: drop the shape after 30 days, keep your numbers
+  const old = Date.now() - RAW_DAYS * DAY, L = await housesAll(); for (const h of L) if (h.shape && !(h.updated > old) && !h.shape.edited && !h.shape.wallSet) { delete h.shape; await housePut(h) } }
+function purgeRaw() { const old = Date.now() - RAW_DAYS * DAY; return idb('net', 'readwrite', s => { const c = s.openCursor(); c.onsuccess = () => { const x = c.result; if (!x) return; if (!(x.value.t > old)) x.delete(); x.continue() } }) }
+const houseKey = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const houseGet = label => idb('houses', 'readonly', s => s.get(houseKey(label)));
+const housesAll = () => idb('houses', 'readonly', s => s.getAll()).then(a => (a || []).sort((x, y) => y.updated - x.updated));
+const housePut = rec => idb('houses', 'readwrite', s => { s.put(rec) });
+let RUN = null, RESTORE = null, saveT = 0, ARCH = [];
+const r1 = v => Math.round((v || 0) * 10) / 10;
+function nums(L) { return { wallLF: r1(L.wallLF), wallSF: Math.round(L.wallSF || 0), gutLF: r1(L.gutLF), roofLF: r1(L.roofLF), roofSF: Math.round(L.roofSF || 0), slopeSF: Math.round(L.slopeSF || 0), pitch: r1(L.pitch), spouts: L.spouts, noGut: L.noGut,
+  E: { lf: r1(L.E.lf), sf: r1(L.E.sf), gut: r1(L.E.gut) }, src: L.src, wallSet: !!L.wallSet, wallFP: !!L.wallFP, forced: L.forced || '', small: !!L.small, edited: !!L.edited, over: OVER, atticEst: Math.round(L.atticSF || 0), baseEst: Math.round(L.baseSF || 0) } }
+function shapeLL() {
+  const q = p => [Math.round(p.lat * 1e7) / 1e7, Math.round(p.lng * 1e7) / 1e7];
+  if (view === 'map' && G.roof) { const f = a => a.map(p => q({ lat: p.lat(), lng: p.lng() })); return { src: 'map', roof: f(pathArr(G.roof)), wall: f(pathArr(G.wall)), gut: G.gut.slice(), wallSet: !!G.wallSet, wallFP: !!G.wallFP, edited: !!G.edited } }
+  if (!S || S.P.length < 3) return null; const f = P => P.map(p => q(px2ll(p, S.res)));
+  return { src: 'photo', roof: f(S.P), wall: f(wallPx()), gut: S.gut.slice(), wallSet: false, wallFP: !!(S.wall && !roofEdited()), edited: roofEdited() };
+}
+// called after every report(): the first report of a fresh measure is Google's untouched result ("auto"), the latest is "final"
+function archiveNote() { if (!RUN || !last || !S) return; if (!RUN.auto) RUN.auto = nums(last); clearTimeout(saveT); saveT = setTimeout(archiveSave, 800) }
+async function archiveSave() {
+  if (!RUN || !last || !S) return; const run = RUN, L = last, sh = shapeLL(), k = houseKey(L.label); if (!k || !sh) return;
+  const old = await houseGet(L.label) || { k, label: L.label, first: run.t, runs: [] }, fin = nums(L), t = tests().find(x => x.label === L.label);
+  const runs = (old.runs || []).filter(x => x.t !== run.t); runs.push({ t: run.t, auto: run.auto, final: fin, restored: !!run.restored }); while (runs.length > 20) runs.shift();
+  const rec = Object.assign(old, { label: L.label, addr: run.addr || old.addr || '', updated: Date.now(), auto: run.restored && old.auto ? old.auto : run.auto, final: fin, shape: sh, hand: t ? t.hand : old.hand || null,
+    imagery: L.date ? [L.date.year, L.date.month, L.date.day].filter(Boolean).join('-') : old.imagery || '', q: L.q || old.q || '', runs });
+  await housePut(rec); ARCH = await housesAll(); showArchive(); calibrate();
+}
+// re-open a house from the archive: your last outline goes back on the photo and the live map
+function restoreShape(rec, res) {
+  const s = rec && rec.shape; if (!s || !s.roof || s.roof.length < 3) return false;
+  S.P = s.roof.map(([lat, lng]) => ll2px({ lat, lng }, res)); S.gut = s.gut && s.gut.length === S.P.length ? s.gut.slice() : guessGutters(S.P, res);
+  RESTORE = { res, s }; return true;
+}
+// ---- on-site numbers and learned estimates (Devon, Dec 17 2026: improve accuracy for gutters, attic and basement/crawl sq ft) ----
+// Your on-site numbers are the ground truth. Attic and basement/crawl can't be seen from above, so they're estimated as a share
+// of the structure footprint; the share is learned from your saved houses (same foundation and stories first), else a default.
+const FOUND = { basement: 'Basement', crawl: 'Crawl space', slab: 'Slab', mixed: 'Basement + crawl' }, DEF_RATIO = { attic: 0.9, base: 0.9 };
+let ACTD = {}; // what you've typed but not saved yet, per house, so live-map edits don't wipe it
+const curHouse = () => last ? ARCH.find(h => h.k === houseKey(last.label)) : null;
+function ratio(kind, found, stories, skipK) { // kind: attic | base. Median of your on-site sq ft / structure sq ft
+  const med = a => { const b = a.slice().sort((x, y) => x - y), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2 };
+  const S0 = ARCH.filter(h => h.k !== skipK && h.actual && h.final && h.final.wallSF > 0 && h.actual[kind + 'SF'] > 0).map(h => ({ r: h.actual[kind + 'SF'] / h.final.wallSF, f: h.actual.found || '', s: h.actual.stories || '' }));
+  const tries = [[x => x.f === found && x.s === stories && found && stories, 'your ' + (FOUND[found] || '').toLowerCase() + ', ' + stories + '-story houses'], [x => x.f === found && found, 'your ' + (FOUND[found] || '').toLowerCase() + ' houses'], [() => true, 'all your houses']];
+  for (const [ok, why] of tries) { const L = S0.filter(ok); if (L.length >= 3) return { r: med(L.map(x => x.r)), n: L.length, why } }
+  return { r: DEF_RATIO[kind], n: 0, why: 'default until 3 houses have your on-site numbers' };
+}
+function footEst(wallSF, act, skipK) {
+  const f = act && act.found || '', s = act && act.stories || '', a = ratio('attic', f, s, skipK), b = ratio('base', f, s, skipK);
+  return { attic: wallSF * a.r, atticWhy: a, base: f === 'slab' ? 0 : wallSF * b.r, baseWhy: b, slab: f === 'slab' };
+}
+function actHTML(L) {
+  const h = curHouse(), a = Object.assign({}, h && h.actual || {}, ACTD[houseKey(L.label)] || {}), t = tests().find(x => x.label === L.label), v = k => a[k] != null && a[k] !== '' ? esc(a[k]) : '';
+  const hand = a.structLF != null ? a.structLF : t ? t.hand : '', num = (id, lab, ph, val) => '<label class="act"><span>' + lab + '</span><input id="' + id + '" type="number" inputmode="decimal" min="0" step="any" placeholder="' + ph + '" value="' + esc(val) + '"></label>';
+  return '<div class="card test"><h2>On-site numbers (what you actually measured)</h2><p class="hint">Fill in what you have after the inspection; leave the rest blank. These are what Magic Measure learns from.</p>' +
+    '<div class="actg">' + num('hand', 'Structure LF', 'e.g. 148', hand) + num('a-gut', 'Gutter LF', n0(L.gutLF), v('gutLF')) +
+    '<label class="act"><span>Foundation</span><select id="a-found"><option value="">Not set</option>' + Object.keys(FOUND).map(k => '<option value="' + k + '"' + (a.found === k ? ' selected' : '') + '>' + FOUND[k] + '</option>').join('') + '</select></label>' +
+    '<label class="act"><span>Stories</span><select id="a-st"><option value="">Not set</option>' + ['1', '1.5', '2', '2.5', '3'].map(k => '<option' + (String(a.stories) === k ? ' selected' : '') + '>' + k + '</option>').join('') + '</select></label>' +
+    num('a-attic', 'Attic sq ft', n0(L.atticSF || 0), v('atticSF')) + num('a-base', 'Basement / crawl sq ft', L.baseSF ? n0(L.baseSF) : '', v('baseSF')) + '</div>' +
+    '<label class="hint chk"><input type="checkbox" id="a-gutok"' + (a.gutOK ? ' checked' : '') + '> Gutter edges on the outline match the house (checked on site)</label>' +
+    '<div class="row"><button class="pri" id="savetest">Save on-site numbers</button></div><p id="diff" class="hint" aria-live="polite"></p><div id="tests"></div></div>';
+}
+function readAct() { const g = id => { const e = $(id); return e ? e.value.trim() : '' }, n = id => { const x = parseFloat(g(id)); return x > 0 ? Math.round(x * 10) / 10 : null };
+  return { structLF: n('hand'), gutLF: n('a-gut'), atticSF: n('a-attic'), baseSF: n('a-base'), found: g('a-found'), stories: g('a-st'), gutOK: !!($('a-gutok') && $('a-gutok').checked) } }
+async function saveActual() {
+  if (!last) return; const a = readAct(), k = houseKey(last.label);
+  if (!a.structLF && !a.gutLF && !a.atticSF && !a.baseSF && !a.found && !a.stories && !a.gutOK) { status('Type at least one on-site number first.', true); return }
+  if (a.gutOK) confirmGutters(); // the gutter marks on this outline become a learning example
+  if (a.structLF) { const L = tests().filter(t => t.label !== last.label); L.push({ label: last.label, hand: a.structLF, wall: r1(last.wallLF), roof: r1(last.roofLF), sf: Math.round(last.wallSF), edited: last.edited, wallSet: !!last.wallSet, wallFP: !!last.wallFP }); try { localStorage.setItem(TESTK, JSON.stringify(L)) } catch (e) {} }
+  delete ACTD[k]; clearTimeout(saveT); await archiveSave();
+  const rec = await houseGet(last.label); if (rec) { rec.actual = Object.assign({}, a, { t: Date.now() }); rec.hand = a.structLF || rec.hand || null; await housePut(rec) }
+  ARCH = await housesAll(); calibrate(); showArchive(); if (S) report();
+  status('On-site numbers saved to the archive.' + (CAL ? ' Structure calibration: overhang ' + CAL.over + ' ft, typical miss ' + CAL.loo.toFixed(1) + '%.' : ''));
+}
+// accuracy report: Magic Measure's number (as it stood when you saved) vs your on-site number, per item
+function accuracy() {
+  const items = [['Structure LF', h => h.actual && h.actual.structLF || h.hand, h => h.final.wallLF], ['Gutter LF', h => h.actual && h.actual.gutLF, h => h.final.gutLF],
+    ['Attic sq ft', h => h.actual && h.actual.atticSF, h => h.final.atticEst], ['Basement / crawl sq ft', h => h.actual && h.actual.baseSF, h => h.final.baseEst]];
+  return items.map(([name, A, E]) => { const L = ARCH.filter(h => h.final && A(h) > 0 && E(h) > 0).sort((x, y) => ((x.actual || {}).t || x.updated) - ((y.actual || {}).t || y.updated)).map(h => ({ h, m: (E(h) - A(h)) / A(h) * 100 }));
+    const avg = a => a.length ? a.reduce((t, x) => t + Math.abs(x.m), 0) / a.length : null, recent = L.slice(-10), early = L.length > 10 ? L.slice(0, -10) : null;
+    return { name, n: L.length, avg: avg(L), recent: L.length >= 6 ? avg(recent) : null, early: early ? avg(early) : null, bias: L.length ? L.reduce((t, x) => t + x.m, 0) / L.length : 0, worst: L.slice().sort((x, y) => Math.abs(y.m) - Math.abs(x.m)).slice(0, 2).filter(x => Math.abs(x.m) > 8).map(x => x.h.label) } });
+}
+function accHTML() {
+  const R = accuracy(); if (!R.some(r => r.n)) return '<p class="hint">Accuracy report: save on-site numbers for a few houses and the average miss for each item shows here.</p>';
+  return '<table class="acc"><thead><tr><td>Accuracy vs your on-site numbers</td><td>Avg miss</td></tr></thead><tbody>' + R.map(r => '<tr><td>' + esc(r.name) + '<small>' + (r.n ? r.n + ' house' + (r.n > 1 ? 's' : '') + (Math.abs(r.bias) >= 2 ? ', usually ' + (r.bias > 0 ? 'high' : 'low') + ' by ' + Math.abs(r.bias).toFixed(1) + '%' : '') + (r.worst.length ? '. Check: ' + esc(r.worst.join('; ')) : '') : 'no on-site numbers yet') + '</small></td><td>' +
+    (r.n ? r.avg.toFixed(1) + '%' + (r.early != null ? '<small>last 10: ' + r.recent.toFixed(1) + '%, before: ' + r.early.toFixed(1) + '%</small>' : '') : '–') + '</td></tr>').join('') + '</tbody></table>';
+}
+const dstr = t => { try { return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) } catch (e) { return '' } };
+function archText() { // for pasting to Claude: Google's first try vs your final outline vs your hand number
+  return ARCH.map(h => { const a = h.auto || {}, f = h.final || {}, p = (x, y) => x > 0 && y > 0 ? ((x - y) / y * 100 >= 0 ? '+' : '') + ((x - y) / y * 100).toFixed(1) + '%' : '';
+    return [h.label, dstr(h.updated), 'Google first: structure ' + n0(a.wallLF || 0) + ' LF, roof edge ' + n0(a.roofLF || 0) + ' LF, gutters ' + n0(a.gutLF || 0) + ' LF',
+      'final: structure ' + n0(f.wallLF || 0) + ' LF (' + (f.wallSet ? 'walls traced on map' : f.wallFP ? 'Google building outline' : 'overhang ' + (f.over || OVER) + ' ft') + '), roof edge ' + n0(f.roofLF || 0) + ' LF, gutters ' + n0(f.gutLF || 0) + ' LF, ' + n0(f.wallSF || 0) + ' sq ft' + (f.edited ? ', roof fixed by hand' : ''),
+      'your fixes ' + p(f.wallLF, a.wallLF), h.actual ? 'on site: ' + [h.actual.gutLF ? 'gutters ' + h.actual.gutLF + ' LF (MM ' + p(f.gutLF, h.actual.gutLF) + ')' : '', h.actual.atticSF ? 'attic ' + h.actual.atticSF + ' sq ft (MM est ' + p(f.atticEst, h.actual.atticSF) + ')' : '', h.actual.baseSF ? 'basement/crawl ' + h.actual.baseSF + ' sq ft (MM est ' + p(f.baseEst, h.actual.baseSF) + ')' : '', h.actual.found ? FOUND[h.actual.found] : '', h.actual.stories ? h.actual.stories + ' stories' : '', h.actual.gutOK ? 'gutter edges checked' : ''].filter(Boolean).join(', ') : '', h.hand ? 'your LF ' + h.hand + ' (final ' + p(f.wallLF, h.hand) + ')' : '', 'measured ' + (h.runs || []).length + 'x'].filter(Boolean).join(' | ') }).join('\n');
+}
+function showArchive() {
+  const el = $('archlist'); if (!el) return; $('archn').textContent = ARCH.length ? ARCH.length.toLocaleString('en-US') + ' house' + (ARCH.length > 1 ? 's' : '') : 'empty';
+  const fx = ARCH.filter(h => h.auto && h.final && h.auto.wallLF > 0 && Math.abs(h.final.wallLF - h.auto.wallLF) > 0.5);
+  $('archstat').textContent = ARCH.length ? (fx.length ? 'Your fixes changed structure LF on ' + fx.length + ' of ' + ARCH.length + ' houses, by ' + (fx.reduce((t, h) => t + Math.abs(h.final.wallLF - h.auto.wallLF) / h.auto.wallLF * 100, 0) / fx.length).toFixed(1) + '% on average.' : 'No hand fixes yet.') + (CAL && CAL.map ? ' Calibration also uses ' + CAL.map + ' house' + (CAL.map > 1 ? 's' : '') + ' with walls traced on the map.' : '') : '';
+  if ($('archacc')) $('archacc').innerHTML = accHTML();
+  el.innerHTML = ARCH.slice(0, 60).map((h, i) => { const f = h.final || {}; return '<tr><td><button type="button" class="lnk" data-arch="' + i + '">' + esc(h.label) + '</button><small>' + esc(dstr(h.updated)) + (f.wallSet ? ' · walls traced' : '') + (h.hand ? ' · your ' + n0(h.hand) + ' LF' : '') + '</small></td><td>' + n0(f.wallLF || 0) + ' LF</td></tr>' }).join('');
+}
+function exportArchive() {
+  const blob = new Blob([JSON.stringify({ app: 'magic-measure-archive', v: 1, saved: new Date().toISOString(), houses: ARCH }, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'magic-measure-archive-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  status('Archive saved as a file (' + ARCH.length + ' house' + (ARCH.length === 1 ? '' : 's') + '). Keep it somewhere safe, or send it to Claude to look for misses.');
+}
+async function importArchive(file) {
+  let j; try { j = JSON.parse(await file.text()) } catch (e) { return status('That file isn\'t a Magic Measure archive.', true) }
+  const L = j && j.app === 'magic-measure-archive' && Array.isArray(j.houses) ? j.houses : null; if (!L) return status('That file isn\'t a Magic Measure archive.', true);
+  let add = 0; for (const h of L) { if (!h || typeof h.label !== 'string' || !h.k) continue; const old = await houseGet(h.label); if (!old || (h.updated || 0) > (old.updated || 0)) { await housePut(Object.assign({}, h, { k: houseKey(h.label) })); add++ } }
+  ARCH = await housesAll(); showArchive(); calibrate(); status(add + ' house' + (add === 1 ? '' : 's') + ' added or updated from the file.');
 }
 async function geocode(addr) {
   const r = await gget('https://maps.googleapis.com/maps/api/geocode/json?address=' + encodeURIComponent(addr) + '&key=' + encodeURIComponent(key), 'Address lookup');
   const j = await r.json();
+  if (j.status !== 'OK' || !j.results || !j.results.length) netDel(netKey('https://maps.googleapis.com/maps/api/geocode/json?address=' + encodeURIComponent(addr)));
   if (j.status !== 'OK' || !j.results || !j.results.length) throw new Error(j.status === 'ZERO_RESULTS' ? 'Address not found. Add the town and state.' : 'Address lookup: ' + (j.error_message || j.status));
   const g = j.results[0]; return { lat: g.geometry.location.lat, lng: g.geometry.location.lng, label: g.formatted_address };
 }
@@ -35,12 +170,13 @@ async function geocode(addr) {
 // can cover just one corner of a big house, so this outline decides what counts as the house.
 async function footprint(g) {
   const ask = async body => {
+    const ck = netKey('https://geocode.googleapis.com/v4/geocode/destinations', JSON.stringify(body)), hit = await netGet(ck); if (hit) return pickFootprint(JSON.parse(hit.body), g);
     const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000);
     try {
       const r = await fetch('https://geocode.googleapis.com/v4/geocode/destinations', { method: 'POST', signal: ac.signal, body: JSON.stringify(body),
         headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'destinations.primary,destinations.containingPlaces,destinations.subDestinations' } });
       if (!r.ok) throw new Error('Google refused the lookup (' + r.status + ')');
-      return pickFootprint(await r.json(), g);
+      const txt = await r.text(); netPut(ck, txt); return pickFootprint(JSON.parse(txt), g);
     } finally { clearTimeout(t) }
   };
   return await ask({ addressQuery: { addressQuery: g.label } }) || await ask({ locationQuery: { location: { latitude: g.lat, longitude: g.lng }, placeFilter: { structureType: 'BUILDING', addressability: 'PRIMARY' } } });
@@ -352,7 +488,7 @@ function canvasMeasures() {
   const n = S.P.length, ft = n >= 3 ? S.P.map(p => [ftOf(p[0]), ftOf(p[1])]) : null, W = ft ? wallPx().map(p => [ftOf(p[0]), ftOf(p[1])]) : null, edited = roofEdited();
   return { src: 'photo', wallFP: !!S.wall && !edited, sides: ft ? S.P.map((_, i) => sideFt(i)) : [], gut: S.gut, roofLF: ft ? perim(ft) : 0, roofSF: ft ? area(ft) : 0, wallLF: W ? perim(W) : 0, wallSF: W ? area(W) : 0, edited };
 }
-function report() { report0(); sendToGraph() }
+function report() { report0(); sendToGraph(); archiveNote() }
 function report0() {
   const res = S.res, m = view === 'map' && G.roof ? mapMeasures() : canvasMeasures();
   const { roofLF, roofSF, wallLF, wallSF, sides, edited } = m;
@@ -364,7 +500,9 @@ function report0() {
   const part = res.solarPartial, slopeSF = part ? (pitch ? roofSF / Math.cos(pitch * Math.PI / 180) : 0) : (whole.areaMeters2 || 0) * M2SQFT, groundSF = part ? 0 : (whole.groundAreaMeters2 || 0) * M2SQFT; // Solar's totals are only for its piece
   const rise = pitch ? Math.round(Math.tan(pitch * Math.PI / 180) * 12) : 0;
   const E = errorBand(res, m);
-  last = { E, forced: res.forced, spouts, label: res.label, src: m.src, wallSet: !!m.wallSet, wallFP: !!m.wallFP, small: res.small, roofLF, gutLF, noGut, roofSF, wallLF, wallSF, slopeSF, groundSF, pitch, rise, segs: segs.length, date: res.bi.imageryDate, q: res.bi.imageryQuality, sides, edited };
+  if ($('hand') && last && last.label === res.label) ACTD[houseKey(res.label)] = readAct(); // keep what's typed while the outline changes
+  const ch = ARCH.find(h => h.k === houseKey(res.label)), fe = footEst(wallSF, Object.assign({}, ch && ch.actual || {}, ACTD[houseKey(res.label)] || {}), houseKey(res.label));
+  last = { atticSF: fe.attic, baseSF: fe.base, E, forced: res.forced, spouts, label: res.label, src: m.src, wallSet: !!m.wallSet, wallFP: !!m.wallFP, small: res.small, roofLF, gutLF, noGut, roofSF, wallLF, wallSF, slopeSF, groundSF, pitch, rise, segs: segs.length, date: res.bi.imageryDate, q: res.bi.imageryQuality, sides, edited };
   const d = last.date ? [last.date.month, last.date.day, last.date.year].filter(Boolean).join('/') : '';
   $('out').innerHTML =
     '<h2>' + esc(res.label) + '</h2>' +
@@ -377,6 +515,8 @@ function report0() {
     '<tr><td>Downspouts (est.)</td><td>' + spouts + ' (about 1 per 35 ft of gutter, at least 1 per gutter run)</td></tr>' +
     '<tr><td>Gutter edges</td><td>' + (ls.houses ? 'Guessed from roof slopes + your ' + ls.houses + ' saved house' + (ls.houses > 1 ? 's' : '') : 'Guessed from roof slopes') + '. Tap Gutters on/off to fix.</td></tr>' +
     '<tr><td>Roof edge, all sides</td><td>' + n0(roofLF) + ' LF</td></tr>' +
+    '<tr><td>Attic sq ft (est.)</td><td>' + n0(fe.attic) + '<small class="hint"> · ' + Math.round(fe.atticWhy.r * 100) + '% of structure, ' + esc(fe.atticWhy.why) + '</small></td></tr>' +
+    '<tr><td>Basement / crawl sq ft (est.)</td><td>' + (fe.slab ? 'none (slab)' : n0(fe.base) + '<small class="hint"> · ' + Math.round(fe.baseWhy.r * 100) + '% of structure, ' + esc(fe.baseWhy.why) + '</small>') + '</td></tr>' +
     '<tr><td>Roof footprint (from above)</td><td>' + n0(roofSF) + ' sq ft</td></tr>' +
     (groundSF ? '<tr><td>Google\'s roof footprint</td><td>' + n0(groundSF) + ' sq ft</td></tr>' : '') +
     (slopeSF ? '<tr><td>Sloped roof surface' + (part ? ' (est. from pitch)' : '') + '</td><td>' + n0(slopeSF) + ' sq ft</td></tr>' : '') +
@@ -391,12 +531,10 @@ function report0() {
     '</tbody></table>' +
     '<p class="hint">' + (m.src === 'map' ? 'Green = roof edge (match it on Satellite). White = walls (match the gray building on Map view). Orange = no gutter.' : 'Green = roof edge with gutter. Orange dashed = no gutter. Dashed white = structure, ' + (m.wallFP ? 'from Google\'s building outline.' : 'estimated ' + OVER + ' ft inside the roof edge.')) + ' Check one wall on site.</p>' +
     '<div class="row"><button class="pri" id="copy">Copy for the notes</button><button id="copygraph">Copy for the graph</button><button id="copyimg">Copy picture</button></div>' +
-    '<div class="card test"><h2>Check against your own number</h2><label class="hint" for="hand">Your structure LF for this house (from your graph)</label>' +
-    '<div class="row"><input id="hand" type="number" inputmode="decimal" min="1" step="any" placeholder="e.g. 148" style="flex:1 1 8em"><button id="savetest">Save to test list</button></div>' +
-    '<p id="diff" class="hint" aria-live="polite"></p><div id="tests"></div></div>';
+    actHTML(last);
   $('copy').onclick = copyNotes; $('copygraph').onclick = copyGraph; $('copyimg').onclick = copyPic;
-  const h = $('hand'), prev = tests().find(t => t.label === last.label); if (prev) h.value = prev.hand;
-  h.oninput = showDiff; $('savetest').onclick = saveTest; showDiff(); showTests();
+  $('hand').oninput = showDiff; $('savetest').onclick = saveActual; showDiff(); showTests();
+  ['a-found', 'a-st'].forEach(id => $(id).onchange = () => { ACTD[houseKey(res.label)] = readAct(); report() }); // estimates follow foundation and stories
 }
 // ---- test list: compares auto structure LF with Devon's hand-measured LF, kept only in this browser ----
 const TESTK = 'am-tests';
@@ -406,13 +544,16 @@ function pct(auto, hand) { return (auto - hand) / hand * 100 }
 // round an outline with square corners shortens it by 8·d, so d = (roof LF - your LF) / 8 for each test house. The
 // median over your houses becomes the overhang; leave-one-out shows how far off a new house is likely to be.
 function calibrate() {
-  const T = tests().filter(t => t.roof > 0 && t.hand > 0 && !t.wallSet && !t.wallFP), med = a => { const b = a.slice().sort((x, y) => x - y), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2 };
+  const T0 = tests().filter(t => t.roof > 0 && t.hand > 0 && !t.wallSet && !t.wallFP), seen = new Set(tests().map(t => houseKey(t.label)));
+  // archive houses whose walls you traced on the live map count too: the traced walls are the true structure for that roof edge
+  const T1 = ARCH.filter(h => h.final && h.final.wallSet && h.final.src === 'map' && h.final.roofLF > 0 && h.final.wallLF > 0 && !seen.has(h.k)).map(h => ({ label: h.label, roof: h.final.roofLF, hand: h.final.wallLF, wall: (h.auto && h.auto.wallLF) || h.final.wallLF, map: 1 }));
+  const T = T0.concat(T1), med = a => { const b = a.slice().sort((x, y) => x - y), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2 };
   if (T.length < 3) { OVER = OVER0; CAL = null; return }
   const d = T.map(t => (t.roof - t.hand) / 8), clamp = v => Math.max(0, Math.min(4, v));
   const loo = T.map((t, i) => { const di = clamp(med(d.filter((_, j) => j !== i))); return Math.abs((t.roof - 8 * di) - t.hand) / t.hand * 100 });
   const before = T.map(t => Math.abs(t.wall - t.hand) / t.hand * 100);
   OVER = Math.round(clamp(med(d)) * 100) / 100;
-  CAL = { n: T.length, over: OVER, loo: loo.reduce((a, b) => a + b, 0) / loo.length, looMax: Math.max(...loo), before: before.reduce((a, b) => a + b, 0) / before.length, outliers: T.filter((t, i) => loo[i] > 8).map(t => t.label) };
+  CAL = { n: T.length, map: T1.length, over: OVER, loo: loo.reduce((a, b) => a + b, 0) / loo.length, looMax: Math.max(...loo), before: before.reduce((a, b) => a + b, 0) / before.length, outliers: T.filter((t, i) => loo[i] > 8).map(t => t.label) };
 }
 function showDiff() {
   const v = parseFloat($('hand').value), d = $('diff'); if (!(v > 0) || !last) { d.textContent = ''; return }
@@ -504,7 +645,9 @@ async function showView(v) {
 }
 function buildMap() {
   const res = S.res; G.res = res; G.gut = S.gut.slice(); G.wallSet = false; G.wallFP = !!S.wall && !roofEdited(); G.edited = false;
-  const roofLL = S.P.map(p => LL(px2ll(p, res))), wallLL = wallPx().map(p => LL(px2ll(p, res)));
+  let roofLL = S.P.map(p => LL(px2ll(p, res))), wallLL = wallPx().map(p => LL(px2ll(p, res)));
+  if (RESTORE && RESTORE.res === res) { const v = RESTORE.s, toLL = a => a.map(([lat, lng]) => LL({ lat, lng })); RESTORE = null; // back from the archive
+    roofLL = toLL(v.roof); if (v.wall && v.wall.length >= 3) wallLL = toLL(v.wall); G.gut = v.gut && v.gut.length === roofLL.length ? v.gut.slice() : S.gut.slice(); G.wallSet = !!v.wallSet; G.wallFP = !!v.wallFP; G.edited = !!v.edited }
   const b = new google.maps.LatLngBounds(); roofLL.forEach(p => b.extend(p));
   if (!G.map) {
     G.map = new google.maps.Map($('gmap'), { mapTypeId: 'satellite', tilt: 0, heading: 0, rotateControl: false, mapTypeControl: false, streetViewControl: false, fullscreenControl: true, clickableIcons: false, gestureHandling: 'greedy', maxZoom: 22, disableDoubleClickZoom: true });
@@ -621,7 +764,7 @@ function errorBand(res, m) {
   let lf;
   if (m.wallSet) lf = Math.sqrt(base * base + 1); // walls traced on the live map
   else if (m.wallFP) lf = Math.sqrt(base * base + 4); // walls from Google's building outline
-  else if (CAL) { lf = Math.max(CAL.loo, Math.sqrt(base * base * 0.25 + CAL.loo * CAL.loo)); why.push([CAL.loo, 'calibrated on your ' + CAL.n + ' test houses (overhang ' + CAL.over + ' ft)']) }
+  else if (CAL) { lf = Math.max(CAL.loo, Math.sqrt(base * base * 0.25 + CAL.loo * CAL.loo)); why.push([CAL.loo, 'calibrated on your ' + CAL.n + ' checked houses (overhang ' + CAL.over + ' ft)']) }
   else lf = Math.sqrt(base * base + 9); // fixed 1.25 ft overhang guess, not calibrated yet
   const T = tests(); if (!CAL && T.length >= 3) { const avg = T.reduce((t, x) => t + Math.abs(pct(x.wall, x.hand)), 0) / T.length; if (avg > lf) { why.push([avg, 'your ' + T.length + ' test houses were off by ' + avg.toFixed(1) + '% on average']); lf = avg } }
   const guessed = m.gut.length && !learnStats().houses; const gut = Math.sqrt(base * base + (guessed ? 6 * 6 : 3 * 3));
@@ -700,7 +843,7 @@ let busy = false;
 async function run(e) {
   e && e.preventDefault(); if (busy) return; const addr = $('addr').value.trim().split(' — ')[0]; if (!addr) return;
   if (!key) return showKey(true);
-  busy = true; $('go').disabled = true; $('out').innerHTML = ''; $('cvwrap').hidden = true;
+  busy = true; $('go').disabled = true; $('out').innerHTML = ''; $('cvwrap').hidden = true; HITS = MISSES = 0; RUN = null; RESTORE = null;
   try {
     status('Finding the address…'); const g = await geocode(addr);
     let fpLL = null, fpWhy = ''; try { fpLL = await footprint(g) } catch (e) { fpWhy = e.name === 'AbortError' ? 'Google took too long' : e.message || 'lookup failed' }
@@ -731,12 +874,16 @@ async function run(e) {
       const P = boxOutline(res, clipRgb); res.forced = mk ? 'box' : 'box-noimage'; res.mw = rgb.w;
       ol = { px: P, ft: P.map(p => [p[0] * rgb.px * M2FT, p[1] * rgb.px * M2FT]) } }
     res.ol = ol;
-    $('cvwrap').hidden = false; G.res = null; view = 'photo'; $('cvbox').hidden = false; $('mapbox').hidden = true; ['photo', 'map'].forEach(k => $('v-' + k).setAttribute('aria-pressed', String(k === 'photo'))); setup(res); draw(); if (ol) report();
+    const rec = FRESH ? null : await houseGet(res.label); RUN = { t: Date.now(), addr, auto: null };
+    $('cvwrap').hidden = false; G.res = null; view = 'photo'; $('cvbox').hidden = false; $('mapbox').hidden = true; ['photo', 'map'].forEach(k => $('v-' + k).setAttribute('aria-pressed', String(k === 'photo'))); setup(res);
+    const back = ol && restoreShape(rec, res); if (back) { RUN.restored = true; RUN.auto = rec.auto || null }
+    const ago = back ? 'Opened from your archive (last measured ' + dstr(rec.updated) + '), with your outline as you left it. To start over from Google, tick "Ask Google again" and tap Measure. ' : HITS && !MISSES ? 'Reused Google\'s data saved on this device (under 30 days old). ' : '';
+    draw(); if (ol) report();
     if (ol) { const ok = await showView('map'); // live map first: it's the most accurate way to finish the outline
-      if (ok) { status((res.small ? 'Google only outlined part of this house, so the number is too low. ' : res.forced ? 'Forced estimate from Google\'s building box. ' : '') + 'Live map: check the green roof edge on Satellite, then tap Walls and match the gray building on Map view.', !!(res.forced || res.small)); return } }
+      if (ok) { status(ago + (back ? '' : res.small ? 'Google only outlined part of this house, so the number is too low. ' : res.forced ? 'Forced estimate from Google\'s building box. ' : '') + 'Live map: check the green roof edge on Satellite, then tap Walls and match the gray building on Map view.', !!(res.forced || res.small) && !back); return } }
     status(!ol ? 'Google has no building outline here. Use the Property graph by hand.' : res.small ? 'Google only outlined part of this house, so the number is too low. Fix it on the Live map.' : res.forced ? 'Forced estimate from Google\'s building box (wide error band). Fix it on the Live map for a better number.' : 'Done. Check the outline against the picture.', !ol);
   } catch (err) { status(err.message || 'Something went wrong.', true) }
-  finally { busy = false; $('go').disabled = false }
+  finally { busy = false; $('go').disabled = false; FRESH = false; if ($('fresh')) $('fresh').checked = false }
 }
 
 $('f').addEventListener('submit', run);
@@ -754,6 +901,14 @@ $('bookpaste').onclick = () => { const t = $('bookta').value; if (!t.trim()) ret
 $('bookclear').onclick = () => { try { localStorage.removeItem(BOOKK) } catch (x) {} showBook(); status('Address book cleared on this device.') };
 calibrate();
 showBook();
+purgeRaw(); purgeOld().then(housesAll).then(a => { ARCH = a; showArchive(); calibrate() });
+$('fresh').onchange = e => { FRESH = e.target.checked };
+$('archexp').onclick = exportArchive;
+$('archimp').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importArchive(f) });
+$('archcopy').onclick = async () => status(await copyText(archText()) ? 'Archive copied (' + ARCH.length + ' house' + (ARCH.length === 1 ? '' : 's') + '). Paste it to Claude to look for misses.' : 'Copy was blocked.', false);
+$('archlist').addEventListener('click', e => { const b = e.target.closest('[data-arch]'); if (!b) return; const h = ARCH[+b.dataset.arch]; if (!h) return; $('addr').value = h.addr || h.label; run() });
+$('archclear').onclick = async e => { const b = e.currentTarget; if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = 'Tap again to delete all'; setTimeout(() => { b.dataset.arm = ''; b.textContent = 'Delete archive' }, 4000); return }
+  b.dataset.arm = ''; b.textContent = 'Delete archive'; await idb('houses', 'readwrite', s => { s.clear() }); await idb('net', 'readwrite', s => { s.clear() }); ARCH = []; showArchive(); calibrate(); status('Archive deleted on this device.') };
 $('chkey').onclick = () => showKey(true);
 $('forget').onclick = () => { key = ''; try { localStorage.removeItem(KEYK) } catch (x) {} showKey(true) };
 showKey(!key);
