@@ -352,7 +352,8 @@ function canvasMeasures() {
   const n = S.P.length, ft = n >= 3 ? S.P.map(p => [ftOf(p[0]), ftOf(p[1])]) : null, W = ft ? wallPx().map(p => [ftOf(p[0]), ftOf(p[1])]) : null, edited = roofEdited();
   return { src: 'photo', wallFP: !!S.wall && !edited, sides: ft ? S.P.map((_, i) => sideFt(i)) : [], gut: S.gut, roofLF: ft ? perim(ft) : 0, roofSF: ft ? area(ft) : 0, wallLF: W ? perim(W) : 0, wallSF: W ? area(W) : 0, edited };
 }
-function report() {
+function report() { report0(); sendToGraph() }
+function report0() {
   const res = S.res, m = view === 'map' && G.roof ? mapMeasures() : canvasMeasures();
   const { roofLF, roofSF, wallLF, wallSF, sides, edited } = m;
   const gutLF = sides.reduce((t, L, i) => t + (m.gut[i] !== false ? L : 0), 0), noGut = sides.filter((L, i) => m.gut[i] === false).length;
@@ -461,6 +462,10 @@ function graphText() {
   const gut = (view === 'map' && G.roof ? G.gut : S.gut) || [];
   return notesText() + '\nMM-SHAPE ' + JSON.stringify({ v: 1, roof: q(sh.roof), wall: q(sh.wall), gut: sh.roof.map((_, i) => gut[i] !== false), walls: last && last.wallSet ? 'traced' : last && last.wallFP ? 'outline' : 'est' });
 }
+// Opened from the Property graph (#a=...&ret=1): send the numbers and outlines back to the graph window after every measure
+// or edit, so the graph fills in by itself. Only the page that opened this one receives it.
+let RET = false;
+function sendToGraph() { try { if (!RET || !window.opener || window.opener.closed || !S) return false; window.opener.postMessage({ type: 'magic-measure-shape', v: 1, text: graphText() }, '*'); return true } catch (e) { return false } }
 async function copyGraph() { confirmGutters(); status(await copyText(graphText()) ? 'Copied. In the Property graph, tap Totals, then Paste Magic Measure numbers.' : 'Copy was blocked.') }
 async function copyNotes() { confirmGutters(); status(await copyText(notesText()) ? 'Copied. Paste or type these into Notes Builder.' : 'Copy was blocked.') }
 async function copyPic() { const m = mode, keep = meas; mode = 'pic'; draw(); try { const b = await new Promise(r => $('cv').toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); status('Picture copied.') } catch (e) { status('This browser blocked copying the picture. Take a screenshot instead.', true) } mode = m; meas = keep; draw() }
@@ -754,7 +759,7 @@ $('forget').onclick = () => { key = ''; try { localStorage.removeItem(KEYK) } ca
 showKey(!key);
 // Opened from the Prospector's "Magic Measure" button: the address rides in the #fragment, which browsers never send
 // to any server. Read it, wipe it from the address bar and history, then measure.
-const fromLink = () => { const m = /^#a=(.+)$/.exec(location.hash); if (!m) return; let a = ''; try { a = decodeURIComponent(m[1].replace(/\+/g, ' ')) } catch (e) {}
+const fromLink = () => { const m = /^#a=([^&]+)(&ret=1)?$/.exec(location.hash); if (!m) return; RET = !!m[2]; let a = ''; try { a = decodeURIComponent(m[1].replace(/\+/g, ' ')) } catch (e) {}
   try { history.replaceState(null, '', location.pathname + location.search) } catch (e) {}
   a = a.trim().slice(0, 200); if (!a) return; $('addr').value = a; if (key) run(); else status('Save your Google key, then tap Measure.') };
 fromLink(); window.addEventListener('hashchange', fromLink);
