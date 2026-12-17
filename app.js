@@ -639,4 +639,11 @@ showBook();
 $('chkey').onclick = () => showKey(true);
 $('forget').onclick = () => { key = ''; try { localStorage.removeItem(KEYK) } catch (x) {} showKey(true) };
 showKey(!key);
+// Opened from the Prospector's "Magic Measure" button: the address rides in the #fragment, which browsers never send
+// to any server. Read it, wipe it from the address bar and history, then measure.
+const fromLink = () => { const m = /^#a=(.+)$/.exec(location.hash); if (!m) return; let a = ''; try { a = decodeURIComponent(m[1].replace(/\+/g, ' ')) } catch (e) {}
+  try { history.replaceState(null, '', location.pathname + location.search) } catch (e) {}
+  a = a.trim().slice(0, 200); if (!a) return; $('addr').value = a; if (key) run(); else status('Save your Google key, then tap Measure.') };
+fromLink(); window.addEventListener('hashchange', fromLink);
+$('keyf').addEventListener('submit', () => { if ($('addr').value.trim() && !$('out').innerHTML) setTimeout(run, 0) });
 }
