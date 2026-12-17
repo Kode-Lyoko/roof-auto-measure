@@ -3,7 +3,8 @@
 {
 const $ = id => document.getElementById(id);
 const M2FT = 3.28084, M2SQFT = 10.7639;
-const KEYK = 'am-key', OVER = 1.25; // structure estimated 1.25 ft inside the roof edge
+const KEYK = 'am-key', OVER0 = 1.25; // default: structure 1.25 ft inside the roof edge
+let OVER = OVER0, CAL = null; // OVER is re-fitted from Devon's saved test houses (see calibrate)
 let key = '', last = null;
 try { key = localStorage.getItem(KEYK) || '' } catch (e) {}
 
@@ -264,7 +265,7 @@ function chooseOutline(o) {
   if (B && !edge && m2(B) < 1500 && (!a.ol || ref < SMALL && more)) return pack(b, 'whole', { solarPartial: !!more }); // step outside the box
   return pack(a, 'trace', { cutoff: !!more, small: !!ref && ref < SMALL && (!a.ol || !!more) });
 }
-window.__am = { pickFootprint, chooseOutline, rowsToBook, parseCSV, readXlsx, importFile, addToBook, book, errorBand, boxOutline, refineByHeight, edgeFeatures, guessGutters, learnStats, llToUtm, ll2px, get G() { return G }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
+window.__am = { calibrate, get CAL() { return CAL }, get OVER() { return OVER }, pickFootprint, chooseOutline, rowsToBook, parseCSV, readXlsx, importFile, addToBook, book, errorBand, boxOutline, refineByHeight, edgeFeatures, guessGutters, learnStats, llToUtm, ll2px, get G() { return G }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
 
 // ---- picture + editable outline ----
 // S holds the live outline in image pixels. Edges flagged false in S.gut have no gutter (gable ends, porches).
@@ -400,6 +401,18 @@ function report() {
 const TESTK = 'am-tests';
 function tests() { try { return JSON.parse(localStorage.getItem(TESTK)) || [] } catch (e) { return [] } }
 function pct(auto, hand) { return (auto - hand) / hand * 100 }
+// ---- calibration: the hand-drawn structure LF vs. the roof edge LF tells us the real overhang. Going in d ft all
+// round an outline with square corners shortens it by 8·d, so d = (roof LF - your LF) / 8 for each test house. The
+// median over your houses becomes the overhang; leave-one-out shows how far off a new house is likely to be.
+function calibrate() {
+  const T = tests().filter(t => t.roof > 0 && t.hand > 0 && !t.wallSet && !t.wallFP), med = a => { const b = a.slice().sort((x, y) => x - y), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2 };
+  if (T.length < 3) { OVER = OVER0; CAL = null; return }
+  const d = T.map(t => (t.roof - t.hand) / 8), clamp = v => Math.max(0, Math.min(4, v));
+  const loo = T.map((t, i) => { const di = clamp(med(d.filter((_, j) => j !== i))); return Math.abs((t.roof - 8 * di) - t.hand) / t.hand * 100 });
+  const before = T.map(t => Math.abs(t.wall - t.hand) / t.hand * 100);
+  OVER = Math.round(clamp(med(d)) * 100) / 100;
+  CAL = { n: T.length, over: OVER, loo: loo.reduce((a, b) => a + b, 0) / loo.length, looMax: Math.max(...loo), before: before.reduce((a, b) => a + b, 0) / before.length, outliers: T.filter((t, i) => loo[i] > 8).map(t => t.label) };
+}
 function showDiff() {
   const v = parseFloat($('hand').value), d = $('diff'); if (!(v > 0) || !last) { d.textContent = ''; return }
   const a = last.wallLF, p = pct(a, v);
@@ -409,17 +422,18 @@ function saveTest() {
   const v = parseFloat($('hand').value); if (!(v > 0) || !last) { status('Type your structure LF first.', true); return }
   confirmGutters();
   const L = tests().filter(t => t.label !== last.label);
-  L.push({ label: last.label, hand: v, wall: Math.round(last.wallLF * 10) / 10, roof: Math.round(last.roofLF), sf: Math.round(last.wallSF), edited: last.edited });
+  L.push({ label: last.label, hand: v, wall: Math.round(last.wallLF * 10) / 10, roof: Math.round(last.roofLF * 10) / 10, sf: Math.round(last.wallSF), edited: last.edited, wallSet: !!last.wallSet, wallFP: !!last.wallFP });
   try { localStorage.setItem(TESTK, JSON.stringify(L)) } catch (e) {}
-  status('Saved to the test list on this device.'); showTests();
+  calibrate(); status('Saved to the test list on this device.' + (CAL ? ' Calibrated: overhang ' + CAL.over + ' ft, typical miss ' + CAL.loo.toFixed(1) + '%.' : '')); showTests(); if (S) { if (G.roof && !G.wallSet && window.google && google.maps && google.maps.event) { try { buildMap() } catch (e) {} } report() }
 }
-function testText() { return tests().map(t => t.label + ' | yours ' + t.hand + ' LF | auto structure ' + t.wall + ' LF (' + (pct(t.wall, t.hand) >= 0 ? '+' : '') + pct(t.wall, t.hand).toFixed(1) + '%) | roof edge ' + t.roof + ' LF | ' + t.sf + ' sq ft' + (t.edited ? ' | outline fixed by hand' : '')).join('\n') }
+function testText() { return tests().map(t => t.label + ' | yours ' + t.hand + ' LF | auto structure ' + t.wall + ' LF (' + (pct(t.wall, t.hand) >= 0 ? '+' : '') + pct(t.wall, t.hand).toFixed(1) + '%)' + (t.roof ? ' | roof edge ' + t.roof + ' LF' : '') + ' | ' + t.sf + ' sq ft' + (t.edited ? ' | outline fixed by hand' : '')).join('\n') }
 function showTests() {
   const L = tests(), el = $('tests'); if (!el) return; if (!L.length) { el.innerHTML = ''; return }
   el.innerHTML = '<table><tbody>' + L.map(t => { const p = pct(t.wall, t.hand); return '<tr><td>' + esc(t.label) + '</td><td>' + n0(t.wall) + ' vs ' + n0(t.hand) + ' (' + (p >= 0 ? '+' : '') + p.toFixed(1) + '%)</td></tr>' }).join('') + '</tbody></table>' +
+    (CAL ? '<p class="hint"><b>Calibration:</b> overhang ' + CAL.over + ' ft (was ' + OVER0 + '). Typical miss on a new house ' + CAL.loo.toFixed(1) + '% (worst ' + CAL.looMax.toFixed(1) + '%), was ' + CAL.before.toFixed(1) + '% before.' + (CAL.outliers.length ? ' Check these, they miss by more than 8%: ' + esc(CAL.outliers.join('; ')) + '.' : '') + '</p>' : '<p class="hint">Save 3 or more houses (outline as Google traced it, walls not traced) to calibrate.</p>') +
     '<div class="row"><button id="copytests">Copy test list</button><button id="cleartests">Clear list</button></div>';
   $('copytests').onclick = async () => status(await copyText(testText()) ? 'Test list copied. Paste it to Claude.' : 'Copy was blocked.', false);
-  $('cleartests').onclick = () => { try { localStorage.removeItem(TESTK) } catch (e) {} showTests() };
+  $('cleartests').onclick = () => { try { localStorage.removeItem(TESTK) } catch (e) {} calibrate(); showTests() };
 }
 function notesText() {
   const L = last; if (!L) return '';
@@ -579,9 +593,12 @@ function errorBand(res, m) {
   if (res.fp && res.kind === 'trace' && !m.edited) { const t = perim(inset(S.orig.P, OVER / S.f)), f = perim(res.fp), d = Math.abs(t / f - 1) * 100; if (d > 6) add(Math.min(25, d / 2), 'roof trace and building outline differ by ' + Math.round(d) + '%') }
   if (ga && m.roofSF && !m.edited && !res.solarPartial) { const d = Math.abs(m.roofSF / ga - 1) * 100; if (d > 8) add(Math.min(25, d / 2), 'outline size differs ' + Math.round(d) + '% from Google\'s roof size') }
   const base = Math.sqrt(why.reduce((t, w) => t + w[0] * w[0], 0));
-  const wallExtra = m.wallSet ? 1 : m.wallFP ? 2 : 3; // walls traced on the map vs. a fixed 1.25 ft overhang guess
-  let lf = Math.sqrt(base * base + wallExtra * wallExtra);
-  const T = tests(); if (T.length >= 3) { const avg = T.reduce((t, x) => t + Math.abs(pct(x.wall, x.hand)), 0) / T.length; if (avg > lf) { why.push([avg, 'your ' + T.length + ' test houses were off by ' + avg.toFixed(1) + '% on average']); lf = avg } }
+  let lf;
+  if (m.wallSet) lf = Math.sqrt(base * base + 1); // walls traced on the live map
+  else if (m.wallFP) lf = Math.sqrt(base * base + 4); // walls from Google's building outline
+  else if (CAL) { lf = Math.max(CAL.loo, Math.sqrt(base * base * 0.25 + CAL.loo * CAL.loo)); why.push([CAL.loo, 'calibrated on your ' + CAL.n + ' test houses (overhang ' + CAL.over + ' ft)']) }
+  else lf = Math.sqrt(base * base + 9); // fixed 1.25 ft overhang guess, not calibrated yet
+  const T = tests(); if (!CAL && T.length >= 3) { const avg = T.reduce((t, x) => t + Math.abs(pct(x.wall, x.hand)), 0) / T.length; if (avg > lf) { why.push([avg, 'your ' + T.length + ' test houses were off by ' + avg.toFixed(1) + '% on average']); lf = avg } }
   const guessed = m.gut.length && !learnStats().houses; const gut = Math.sqrt(base * base + (guessed ? 6 * 6 : 3 * 3));
   return { lf: Math.max(2, lf), sf: Math.max(3, lf * 2), gut: Math.max(2, gut), roof: Math.max(2, base), why };
 }
@@ -710,6 +727,7 @@ $('addr').addEventListener('input', suggest);
 $('bookfile').addEventListener('change', async e => { const fs = [...e.target.files]; let add = 0, rows = 0; for (const f of fs) { try { const found = await importFile(f); rows += found.length; add += addToBook(found) } catch (x) { status('Couldn\'t read ' + f.name + '. Use .xlsx, .csv or the Prospector\'s .json.', true) } } e.target.value = ''; if (rows) status('Found ' + rows.toLocaleString('en-US') + ' addresses, ' + add.toLocaleString('en-US') + ' new. Start typing a street, town or name.'); else if (fs.length) status('No addresses found in that file. It needs address, city or zip columns.', true) });
 $('bookpaste').onclick = () => { const t = $('bookta').value; if (!t.trim()) return; const n = pasteToBook(t); $('bookta').value = ''; status(n + ' new addresses saved.') };
 $('bookclear').onclick = () => { try { localStorage.removeItem(BOOKK) } catch (x) {} showBook(); status('Address book cleared on this device.') };
+calibrate();
 showBook();
 $('chkey').onclick = () => showKey(true);
 $('forget').onclick = () => { key = ''; try { localStorage.removeItem(KEYK) } catch (x) {} showKey(true) };
