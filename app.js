@@ -78,6 +78,18 @@ function px2ll(p, res) { // p in rgb-image pixels
   return { lat: c.lat - (p[1] - res.rgb.h / 2) * m / 111320, lng: c.lng + (p[0] - res.rgb.w / 2) * m / (111320 * Math.cos(c.lat * Math.PI / 180)) };
 }
 
+// ---- shadows: a shadow is dark but lies flat on the ground; a roof is raised. Google's height map (DSM, metres
+// above sea level) lets us keep only rooftop pixels that stand well above the ground around the house.
+function refineByHeight(mask, dsm, w, h, clip) {
+  if (!dsm) return { mask, dropped: 0 };
+  const x0 = clip ? Math.max(0, Math.floor(clip[0]) - 30) : 0, y0 = clip ? Math.max(0, Math.floor(clip[1]) - 30) : 0, x1 = clip ? Math.min(w - 1, Math.ceil(clip[2]) + 30) : w - 1, y1 = clip ? Math.min(h - 1, Math.ceil(clip[3]) + 30) : h - 1;
+  const ground = []; for (let y = y0; y <= y1; y += 2) for (let x = x0; x <= x1; x += 2) { const i = y * w + x, v = dsm[i]; if (!mask[i] && isFinite(v) && v > -500) ground.push(v) }
+  if (ground.length < 50) return { mask, dropped: 0 };
+  ground.sort((a, b) => a - b); const g = ground[Math.floor(ground.length * 0.2)]; // typical yard level next to the house
+  const out = new Uint8Array(w * h); let dropped = 0;
+  for (let i = 0; i < w * h; i++) if (mask[i]) { if (dsm[i] - g >= 2) out[i] = 1; else dropped++ } // eaves sit 2 m+ above the yard
+  return { mask: out, dropped, ground: g };
+}
 // ---- outline from the roof mask ----
 // Keep the rooftop blob at (or nearest to) the middle of the image: that's the building Google picked.
 // Neighbouring roofs often touch in Google's roof mask (close or attached houses, overhanging eaves), so a plain
@@ -195,7 +207,7 @@ function outline(mask, w, h, pxM, detail, clip) {
   let P = dp(raw, eps); if (P.length >= 4) P = square(P);
   return { px: P, ft: P.map(p => [p[0] * pxM * M2FT, p[1] * pxM * M2FT]) };
 }
-window.__am = { edgeFeatures, guessGutters, learnStats, llToUtm, ll2px, get G() { return G }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
+window.__am = { refineByHeight, edgeFeatures, guessGutters, learnStats, llToUtm, ll2px, get G() { return G }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
 
 // ---- picture + editable outline ----
 // S holds the live outline in image pixels. Edges flagged false in S.gut have no gutter (gable ends, porches).
@@ -304,6 +316,7 @@ function report() {
     (pitch ? '<tr><td>Average pitch</td><td>about ' + rise + '/12 (' + Math.round(pitch) + '°), ' + last.segs + ' roof planes</td></tr>' : '') +
     (sides.length ? '<tr><td>Sides, roof edge</td><td>' + sides.filter(s => s >= 1).map(fmtL).join(', ') + '</td></tr>' : '') +
     (groundSF && roofSF > groundSF * 1.3 ? '<tr><td colspan="2" class="warn">This outline is much bigger than Google\'s own roof size (' + n0(roofSF) + ' vs ' + n0(groundSF) + ' sq ft). It may include a neighbor\'s roof. Fix corners or check it on the Live map.</td></tr>' : '') +
+    '<tr><td>Shadows</td><td>' + (res.heightChecked ? 'Checked with Google\'s height map' + (res.shadowFt2 >= 5 ? ': ' + n0(res.shadowFt2) + ' sq ft at ground level left out' : '') : 'No height map for this spot; check edges by eye') + '</td></tr>' +
     '<tr><td>Imagery</td><td>' + esc([d, last.q ? last.q.toLowerCase() + ' quality' : ''].filter(Boolean).join(', ')) + '</td></tr>' +
     '<tr><td>Outline</td><td>' + (m.src === 'map' ? 'Live map: walls ' + (m.wallSet ? 'traced on Map view' : 'estimated ' + OVER + ' ft in') : (edited ? 'Fixed by hand on photo' : 'As Google traced it')) + '</td></tr>' +
     '</tbody></table>' +
@@ -490,13 +503,15 @@ async function run(e) {
     if (bb && bb.sw && bb.ne) { const dLat = (bb.ne.latitude - bb.sw.latitude) * 111320, dLng = (bb.ne.longitude - bb.sw.longitude) * 111320 * Math.cos(c.latitude * Math.PI / 180); radius = Math.min(60, Math.max(15, Math.ceil(Math.hypot(dLat, dLng) / 2 + 6))) }
     status('Getting the roof image…'); const dl = await layers(c.latitude, c.longitude, radius);
     if (!dl.maskUrl || !dl.rgbUrl) throw new Error('Google sent no roof image for this address.');
-    const [mk, rgb] = await Promise.all([tiff(dl.maskUrl, 'Roof outline'), tiff(dl.rgbUrl, 'Roof image')]);
+    const [mk, rgb, dsm] = await Promise.all([tiff(dl.maskUrl, 'Roof outline'), tiff(dl.rgbUrl, 'Roof image'), dl.dsmUrl ? tiff(dl.dsmUrl, 'Height map').catch(() => null) : null]);
     status('Tracing the roof…');
     const res = { label: g.label, bi, rgb, mw: mk.w, center: { lat: c.latitude, lng: c.longitude } };
     let clip = null; // Google's box for the chosen building, plus 1 m, in mask pixels
     if (bb && bb.sw && bb.ne) { const k = mk.w / rgb.w, a = ll2px({ lat: bb.sw.latitude, lng: bb.sw.longitude }, res), b2 = ll2px({ lat: bb.ne.latitude, lng: bb.ne.longitude }, res), mg = 1 / mk.px;
       clip = [Math.min(a[0], b2[0]) * k - mg, Math.min(a[1], b2[1]) * k - mg, Math.max(a[0], b2[0]) * k + mg, Math.max(a[1], b2[1]) * k + mg] }
-    const ol = outline(mk.bands[0], mk.w, mk.h, mk.px, $('detail').value, clip); res.ol = ol;
+    const hm = dsm && dsm.w === mk.w && dsm.h === mk.h ? refineByHeight(mk.bands[0], dsm.bands[0], mk.w, mk.h, clip) : { mask: mk.bands[0], dropped: 0 };
+    res.heightChecked = !!(dsm && hm.ground != null); res.shadowFt2 = hm.dropped * mk.px * mk.px * M2SQFT;
+    const ol = outline(hm.mask, mk.w, mk.h, mk.px, $('detail').value, clip); res.ol = ol;
     $('cvwrap').hidden = false; G.res = null; view = 'photo'; $('cvbox').hidden = false; $('mapbox').hidden = true; ['photo', 'map'].forEach(k => $('v-' + k).setAttribute('aria-pressed', String(k === 'photo'))); setup(res); draw(); if (ol) report();
     status(ol ? 'Done. Check the outline against the picture.' : 'Couldn\'t trace this roof. Use the Property graph by hand.', !ol);
   } catch (err) { status(err.message || 'Something went wrong.', true) }
