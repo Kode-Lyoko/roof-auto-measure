@@ -394,11 +394,11 @@ function mapMeasures() {
 async function showView(v) {
   ['photo', 'map'].forEach(k => $('v-' + k).setAttribute('aria-pressed', String(k === v)));
   if (v === 'photo') { view = 'photo'; $('cvbox').hidden = false; $('mapbox').hidden = true; if (S) report(); return }
-  if (!S || S.P.length < 3) return;
-  try { status('Loading the live map…'); await loadMaps() } catch (e) { status(e.message, true); showView('photo'); return }
+  if (!S || S.P.length < 3) return false;
+  try { status('Loading the live map…'); await loadMaps() } catch (e) { status(e.message + ' Showing the roof photo instead.', true); showView('photo'); return false }
   view = 'map'; $('cvbox').hidden = true; $('mapbox').hidden = false;
   if (G.res !== S.res) buildMap(); else google.maps.event.trigger(G.map, 'resize');
-  status('Satellite: drag the green line to the roof edge. Map: drag the white line to the gray building.'); report();
+  status('Satellite: drag the green line to the roof edge. Map: drag the white line to the gray building.'); report(); return true;
 }
 function buildMap() {
   const res = S.res; G.res = res; G.gut = S.gut.slice(); G.wallSet = false; G.edited = false;
@@ -617,6 +617,8 @@ async function run(e) {
       ol = { px: P, ft: P.map(p => [p[0] * rgb.px * M2FT, p[1] * rgb.px * M2FT]) } }
     res.ol = ol;
     $('cvwrap').hidden = false; G.res = null; view = 'photo'; $('cvbox').hidden = false; $('mapbox').hidden = true; ['photo', 'map'].forEach(k => $('v-' + k).setAttribute('aria-pressed', String(k === 'photo'))); setup(res); draw(); if (ol) report();
+    if (ol) { const ok = await showView('map'); // live map first: it's the most accurate way to finish the outline
+      if (ok) { status((res.forced ? 'Forced estimate from Google\'s building box. ' : '') + 'Live map: check the green roof edge on Satellite, then tap Walls and match the gray building on Map view.', !!res.forced); return } }
     status(!ol ? 'Google has no building outline here. Use the Property graph by hand.' : res.forced ? 'Forced estimate from Google\'s building box (wide error band). Fix it on the Live map for a better number.' : 'Done. Check the outline against the picture.', !ol);
   } catch (err) { status(err.message || 'Something went wrong.', true) }
   finally { busy = false; $('go').disabled = false }
