@@ -659,7 +659,16 @@ function buildMap() {
   G.meas = new google.maps.Polyline({ map: G.map, path: [], strokeColor: '#5ab0ff', strokeWeight: 3, zIndex: 3 }); G.measPts = [];
   watchPath(G.roof, 'roof'); watchPath(G.wall, 'wall');
   [G.roof, G.wall].forEach(pg => pg.addListener('click', e => polyClick(pg, e)));
-  G.map.fitBounds(b, 40); mapTool('roof'); mapType('satellite');
+  fitHouse(roofLL, b); mapTool('roof'); mapType('satellite');
+}
+// Zoom so the house fills the map (Devon, Dec 17 2026: about twice as close as fitBounds' padded fit). fitBounds only steps whole
+// zoom levels with padding, which often leaves the house at half the frame; work the zoom out directly with a few pixels of margin.
+function fitHouse(ll, b) {
+  const el = $('gmap'), W = el.clientWidth, H = el.clientHeight; if (!W || !H || !G.map.setCenter || ll.length < 2) return G.map.fitBounds(b, 8);
+  const x = p => (p.lng() + 180) / 360 * 256, y = p => { const s = Math.sin(p.lat() * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 };
+  const xs = ll.map(x), ys = ll.map(y), w0 = Math.max(...xs) - Math.min(...xs), h0 = Math.max(...ys) - Math.min(...ys), m = 12;
+  const z = Math.floor(Math.log2(Math.min((W - 2 * m) / Math.max(w0, 1e-9), (H - 2 * m) / Math.max(h0, 1e-9))));
+  G.map.setCenter(b.getCenter ? b.getCenter() : ll[0]); G.map.setZoom(Math.max(17, Math.min(21, z))); // past 21 satellite imagery often goes blank
 }
 function watchPath(pg, which) {
   const p = pg.getPath(), on = kind => () => {
