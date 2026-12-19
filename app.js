@@ -402,7 +402,7 @@ function chooseOutline(o) {
   if (B && !edge && m2(B) < 1500 && (!a.ol || ref < SMALL && more)) return pack(b, 'whole', { solarPartial: !!more }); // step outside the box
   return pack(a, 'trace', { cutoff: !!more, small: !!ref && ref < SMALL && (!a.ol || !!more) });
 }
-window.__am = { graphText, shapeFt, calibrate, get CAL() { return CAL }, get OVER() { return OVER }, pickFootprint, chooseOutline, rowsToBook, parseCSV, readXlsx, importFile, addToBook, book, errorBand, lfCalibrate, lfFor, get LFCAL() { return LFCAL }, sfCalibrate, sfFor, get SFCAL() { return SFCAL }, boxOutline, refineByHeight, edgeFeatures, guessGutters, learnStats, llToUtm, ll2px, get G() { return G }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
+window.__am = { graphText, shapeFt, calibrate, get CAL() { return CAL }, get OVER() { return OVER }, pickFootprint, chooseOutline, rowsToBook, parseCSV, readXlsx, importFile, addToBook, book, errorBand, lfCalibrate, lfFor, get LFCAL() { return LFCAL }, sfCalibrate, sfFor, get SFCAL() { return SFCAL }, boxOutline, refineByHeight, edgeFeatures, guessGutters, learnStats, llToUtm, ll2px, get G() { return G }, sideLabels, get MINLAB() { return MINLAB }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
 
 // ---- picture + editable outline ----
 // S holds the live outline in image pixels. Edges flagged false in S.gut have no gutter (gable ends, porches).
@@ -421,6 +421,19 @@ function setup(res) {
   S.gut = S.P.length >= 3 ? guessGutters(S.P, res) : []; S.orig = { P: S.P.map(p => p.slice()), gut: S.gut.slice() };
   meas = null; setMode('move');
 }
+// ---- side lengths on the lines (Devon, Dec 19 2026: "show measurements on lines in feet on snapshot; under 10 ft don't show") ----
+// Roof edge lengths sit just outside the green line, wall lengths just inside the white one. Sides under MINLAB ft get no label,
+// and wall labels are left off when the walls are the same line as the roof edge.
+const MINLAB = 10;
+function sideLabels(P, lenOf, out, gap, size) { // P: points on screen (y down). out: 1 = outside the shape, -1 = inside. gap: px between line and text. size(t) -> [w, h] px
+  const n = P.length, sg = Math.sign(P.reduce((t, q, i) => { const r = P[(i + 1) % n]; return t + (q[0] * r[1] - r[0] * q[1]) }, 0)) || 1, L = [];
+  for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], f = lenOf(i); if (!(f >= MINLAB)) continue;
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l * sg * -out, ny = dx / l * sg * -out; // (-dy, dx)·sg points inside
+    const t = fmtL(f), [tw, th] = size(t), off = gap + Math.abs(nx) * tw / 2 + Math.abs(ny) * th / 2; // clear the line whichever way the side runs
+    L.push({ i, x: (a[0] + b[0]) / 2 + nx * off, y: (a[1] + b[1]) / 2 + ny * off, t }) }
+  return L;
+}
+const samePts = (A, B, eps) => A.length === B.length && A.every((p, i) => Math.abs(p[0] - B[i][0]) < eps && Math.abs(p[1] - B[i][1]) < eps);
 const roofEdited = () => JSON.stringify(S.P) !== JSON.stringify(S.orig.P);
 const wallPx = () => S.wall && !roofEdited() ? S.wall : inset(S.P, OVER / S.f); // after a hand fix on the photo, walls follow the fixed roof
 function draw() {
@@ -436,12 +449,11 @@ function draw() {
       x.setLineDash(S.gut[i] ? [] : [6 * u, 4 * u]); x.lineWidth = 3.5 * u; x.strokeStyle = S.gut[i] ? '#4cd07d' : '#ff9f43'; x.stroke();
     }
     x.setLineDash([]); x.font = '700 ' + Math.round(13 * u) + 'px Inter,system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    for (let i = 0; i < n; i++) {
-      const p = P[i], q = P[(i + 1) % n], L = sideFt(i); if (L < 4) continue;
-      const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, t = fmtL(L);
-      x.lineWidth = 3 * u; x.strokeStyle = '#0b0d0f'; x.strokeText(t, mx, my - 9 * u); x.fillStyle = S.gut[i] ? '#ffd166' : '#ffb27a'; x.fillText(t, mx, my - 9 * u);
-      if (mode === 'move') { x.beginPath(); x.arc(mx, my, 4 * u, 0, 7); x.fillStyle = 'rgba(255,255,255,.75)'; x.fill() }
-    }
+    const lab = (o, c) => { x.lineWidth = 3 * u; x.strokeStyle = '#0b0d0f'; x.strokeText(o.t, o.x, o.y); x.fillStyle = c; x.fillText(o.t, o.x, o.y) };
+    const tsz = t => [x.measureText(t).width, 13 * u];
+    sideLabels(P, sideFt, 1, 4 * u, tsz).forEach(o => lab(o, S.gut[o.i] ? '#ffd166' : '#ffb27a'));
+    if (!samePts(W, P, 0.5)) sideLabels(W, i => ftOf(Math.hypot(W[(i + 1) % W.length][0] - W[i][0], W[(i + 1) % W.length][1] - W[i][1])), -1, 4 * u, tsz).forEach(o => lab(o, '#ffffff'));
+    if (mode === 'move') for (let i = 0; i < n; i++) { const p = P[i], q = P[(i + 1) % n]; x.beginPath(); x.arc((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 4 * u, 0, 7); x.fillStyle = 'rgba(255,255,255,.75)'; x.fill() }
     if (mode === 'move') P.forEach(p => { x.beginPath(); x.arc(p[0], p[1], 6 * u, 0, 7); x.fillStyle = '#4cd07d'; x.fill(); x.lineWidth = 2 * u; x.strokeStyle = '#0b0d0f'; x.stroke() });
   }
   if (meas) {
@@ -717,7 +729,7 @@ function buildMap() {
   G.meas = new google.maps.Polyline({ map: G.map, path: [], strokeColor: '#5ab0ff', strokeWeight: 3, zIndex: 3 }); G.measPts = [];
   watchPath(G.roof, 'roof'); watchPath(G.wall, 'wall');
   [G.roof, G.wall].forEach(pg => pg.addListener('click', e => polyClick(pg, e)));
-  fitHouse(roofLL, b); mapTool('roof'); mapType('satellite');
+  fitHouse(roofLL, b); mapTool('roof'); mapType('satellite'); mapLabels();
 }
 // Zoom so the house fills the map (Devon, Dec 17 2026: about twice as close as fitBounds' padded fit). fitBounds only steps whole
 // zoom levels with padding, which often leaves the house at half the frame; work the zoom out directly with a few pixels of margin.
@@ -728,11 +740,25 @@ function fitHouse(ll, b) {
   const z = Math.floor(Math.log2(Math.min((W - 2 * m) / Math.max(w0, 1e-9), (H - 2 * m) / Math.max(h0, 1e-9))));
   G.map.setCenter(b.getCenter ? b.getCenter() : ll[0]); G.map.setZoom(Math.max(17, Math.min(21, z))); // past 21 satellite imagery often goes blank
 }
+function mapLabels() {
+  if (!G.map || !google.maps.OverlayView) return; // older Maps scripts: no labels, nothing else changes
+  if (!G.lab) { class Lab extends google.maps.OverlayView {
+      onAdd() { this.div = document.createElement('div'); this.div.className = 'mmlab'; this.getPanes().overlayLayer.appendChild(this.div) }
+      onRemove() { if (this.div) this.div.remove(); this.div = null }
+      draw() { const pr = this.getProjection(); if (!this.div || !pr || !G.roof) return;
+        const tsz = t => [t.length * 7.6, 15], sp = google.maps.geometry.spherical, px = a => a.map(p => { const q = pr.fromLatLngToDivPixel(p); return [q.x, q.y] }), r = pathArr(G.roof), w = pathArr(G.wall), len = a => i => sp.computeDistanceBetween(a[i], a[(i + 1) % a.length]) * M2FT;
+        const R = sideLabels(px(r), len(r), 1, 5, tsz).map(o => Object.assign(o, { c: G.gut[o.i] === false ? 'n' : 'g' })),
+          same = w.length === r.length && w.every((p, i) => p.lat() === r[i].lat() && p.lng() === r[i].lng()),
+          Wl = same || w.length < 3 ? [] : sideLabels(px(w), len(w), -1, 5, tsz).map(o => Object.assign(o, { c: 'w' }));
+        this.div.innerHTML = R.concat(Wl).map(o => '<span class="' + o.c + '" style="left:' + o.x.toFixed(1) + 'px;top:' + o.y.toFixed(1) + 'px">' + esc(o.t) + '</span>').join('') } }
+    G.lab = new Lab(); }
+  if (G.lab.getMap() !== G.map) G.lab.setMap(G.map); else G.lab.draw();
+}
 function watchPath(pg, which) {
   const p = pg.getPath(), on = kind => () => {
     if (which === 'wall') G.wallSet = true; else G.edited = true;
     if (which === 'roof' && kind === 'insert') { /* keep gutter flags lined up with edges */ }
-    syncGut(); drawNoGut(); report();
+    syncGut(); drawNoGut(); mapLabels(); report();
   };
   p.addListener('set_at', on('set')); p.addListener('insert_at', i => { if (which === 'roof') G.gut.splice(i, 0, G.gut[i - 1] !== false); on('insert')() }); p.addListener('remove_at', i => { if (which === 'roof') G.gut.splice(Math.max(0, i - 1), 1); on('remove')() });
 }
@@ -748,7 +774,7 @@ function nearestEdge(a, ll) {
 function polyClick(pg, e) {
   if (G.tool === 'meas') return mapClick(e.latLng);
   if (G.tool === 'del' && e.vertex != null) { if (pg.getPath().getLength() > 3) pg.getPath().removeAt(e.vertex); return }
-  if (G.tool === 'gut' && pg === G.roof) { const i = nearestEdge(pathArr(G.roof), e.latLng); if (i >= 0) { G.gut[i] = G.gut[i] === false; drawNoGut(); report() } }
+  if (G.tool === 'gut' && pg === G.roof) { const i = nearestEdge(pathArr(G.roof), e.latLng); if (i >= 0) { G.gut[i] = G.gut[i] === false; drawNoGut(); mapLabels(); report() } }
 }
 function mapClick(ll) {
   if (G.tool !== 'meas') return;
