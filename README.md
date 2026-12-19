@@ -36,4 +36,8 @@ Every measurement is saved in the browser's IndexedDB on this device (database `
 
 Attic and basement/crawl sq ft are estimated as a share of the structure footprint. For basement/crawl you can also tap 100%, 75%, 50% or 25% of the foundation; the pick is saved with the house, and tapping it again goes back to the learned share. The share is learned from houses with on-site numbers: the same foundation and stories first, then the same foundation, then all houses. Until 3 houses have numbers, it defaults to 90%. The archive card shows the average miss for each item against your on-site numbers, with the last 10 houses compared to earlier ones. Houses whose walls you traced on the live map also feed the overhang calibration.
 
+## Structure sq ft matched to Google
+
+Type the house's sq ft as you measure it in Google Earth or Google Maps in **On-site numbers** (Google sq ft). Each house gives a ratio, Google sq ft ÷ Magic Measure's sq ft. Once 3 houses have one, the next house's structure sq ft is multiplied by the median ratio of your other houses (houses with the same wall source first: traced on the map, Google's building outline, or the overhang estimate). The ratio is only used when, checked house by house (each one left out in turn), it gets closer to Google than the raw number; the archive card shows the average miss before and after. The ± on structure sq ft becomes that measured miss. Attic and basement/crawl shares still use the raw sq ft. Test: `python3 test/google_sqft.py`.
+
 "Save archive file" exports `houses` as JSON, for a backup or to send to Claude. "Load archive file" merges a file back in. Safari can clear site data after about a week without a visit, unless the page is added to the Home Screen.
