@@ -45,3 +45,17 @@ The overhang calibration only learns from houses whose walls were estimated insi
 Type the house's sq ft as you measure it in Google Earth or Google Maps in **On-site numbers** (Google sq ft). Each house gives a ratio, Google sq ft ÷ Magic Measure's sq ft. Once 3 houses have one, the next house's structure sq ft is multiplied by the median ratio of your other houses (houses with the same wall source first: traced on the map, Google's building outline, or the overhang estimate). The ratio is only used when, checked house by house (each one left out in turn), it gets closer to Google than the raw number; the archive card shows the average miss before and after. The ± on structure sq ft becomes that measured miss. Attic and basement/crawl shares still use the raw sq ft. Test: `python3 test/google_sqft.py`.
 
 "Save archive file" exports `houses` as JSON, for a backup or to send to Claude. "Load archive file" merges a file back in. Safari can clear site data after about a week without a visit, unless the page is added to the Home Screen.
+
+## Confidence score and auto-fill
+
+Every measurement gets a score from 0 to 100 and a tier:
+
+- **Auto-fill** (80+ by default): the numbers can fill the Property graph and notes without a site check.
+- **Check on site** (55–79): fill, but verify one wall before quoting.
+- **Measure by hand** (below 55): the graph does not fill; do not quote.
+
+The score starts at 100 minus twice the structure error band, then known problems cap it: only part of the house outlined (20), roof not traced (40), roof past Google's box (55), walls estimated from the overhang guess (60, or 85 once calibrated on your houses). Hand-fixing the outline clears the first three caps.
+
+The score is shown on the results card, written as a `Confidence:` line in "Copy for the notes", and sent as `conf` in the `MM-SHAPE` line of "Copy for the graph". Each saved house keeps its score. Once 8 houses have a score and an on-site structure LF, the accuracy report shows each tier's real miss and offers "Use suggested cut-offs" (saved on this device only).
+
+Tests: `node test/confidence.test.js`
