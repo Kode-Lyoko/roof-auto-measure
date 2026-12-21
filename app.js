@@ -14,9 +14,22 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 function status(t, bad) { const s = $('status'); s.textContent = t; s.className = bad ? 'status bad' : 'status' }
 function showKey(on) { $('keybox').hidden = !on; $('main').hidden = on; if (on) $('keyin').focus() }
 
+// ---- Google calls this month on this device (Devon, Dec 21 2026): the batch stops before Google's free monthly amount ----
+// Only calls that really go to Google count (answers reused from the 30-day archive are free). Google bills per month,
+// per billing account, so calls made from another device or app don't show here. The address lookup and the building outline
+// (Geocoding v4) are the same Geocoding SKU at Google, so they share one count: 10,000 free a month.
+const GCK = 'am-gcount', GFREE = { geo: 10000, bi: 10000, dl: 1000 };
+const gsku = u => /buildingInsights/.test(u) ? 'bi' : /dataLayers/.test(u) ? 'dl' : /geocode\/destinations|maps\/api\/geocode/.test(u) ? 'geo' : '';
+function gmonth() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') }
+function gcounts() { let o = null; try { o = JSON.parse(localStorage.getItem(GCK)) } catch (e) {} return o && o.m === gmonth() ? o : { m: gmonth(), geo: 0, bi: 0, dl: 0 } }
+function gcount(url) { const k = gsku(url); if (!k) return; const o = gcounts(); o[k] = (o[k] || 0) + 1; try { localStorage.setItem(GCK, JSON.stringify(o)) } catch (e) {} }
+// pace: during a batch, at least 150 ms between calls to Google (under 400 a minute; Solar allows 600)
+let gateAt = 0;
+async function gate() { if (!BATCH.running) return; const now = Date.now(), at = Math.max(now, gateAt); gateAt = at + 150; if (at > now) await new Promise(r => setTimeout(r, at - now)) }
 async function gget(url, what) {
   const ck = netKey(url), hit = await netGet(ck); if (hit) return new Response(hit.body);
   let r;
+  await gate(); gcount(url);
   try { r = await fetch(url) } catch (e) { throw new Error(what + ': network error. Check your connection.') }
   if (!r.ok) {
     let m = ''; try { const j = await r.json(); m = j.error && (j.error.message || j.error.status) || '' } catch (e) {}
@@ -56,6 +69,7 @@ const houseGet = label => idb('houses', 'readonly', s => s.get(houseKey(label)))
 const housesAll = () => idb('houses', 'readonly', s => s.getAll()).then(a => (a || []).sort((x, y) => y.updated - x.updated));
 const housePut = rec => idb('houses', 'readwrite', s => { s.put(rec) });
 let RUN = null, RESTORE = null, saveT = 0, ARCH = [];
+let BATCH = { on: false, running: false, items: [], todo: [], parts: null, done: 0, ok: 0, bad: 0, i: 0, stop: false, why: '' };
 const r1 = v => Math.round((v || 0) * 10) / 10;
 function nums(L) { return { wallLF: r1(L.wallLF), wallLFg: r1(L.wallLFg || L.wallLF), lfK: L.lfK ? Math.round(L.lfK * 1000) / 1000 : 1, wallSF: Math.round(L.wallSF || 0), wallSFg: Math.round(L.wallSFg || L.wallSF || 0), sfK: L.sfK ? Math.round(L.sfK * 1000) / 1000 : 1, gutLF: r1(L.gutLF), roofLF: r1(L.roofLF), roofSF: Math.round(L.roofSF || 0), slopeSF: Math.round(L.slopeSF || 0), pitch: r1(L.pitch), spouts: L.spouts, noGut: L.noGut,
   E: { lf: r1(L.E.lf), sf: r1(L.E.sf), gut: r1(L.E.gut) }, conf: L.conf ? { score: L.conf.score, tier: L.conf.tier } : null, src: L.src, wallSet: !!L.wallSet, wallFP: !!L.wallFP, forced: L.forced || '', small: !!L.small, edited: !!L.edited, over: OVER, atticEst: Math.round(L.atticSF || 0), baseEst: Math.round(L.baseSF || 0) } }
@@ -180,6 +194,7 @@ async function geocode(addr) {
 async function footprint(g) {
   const ask = async body => {
     const ck = netKey('https://geocode.googleapis.com/v4/geocode/destinations', JSON.stringify(body)), hit = await netGet(ck); if (hit) return pickFootprint(JSON.parse(hit.body), g);
+    await gate(); gcount('https://geocode.googleapis.com/v4/geocode/destinations');
     const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000);
     try {
       const r = await fetch('https://geocode.googleapis.com/v4/geocode/destinations', { method: 'POST', signal: ac.signal, body: JSON.stringify(body),
@@ -1023,6 +1038,159 @@ async function run(e) {
   finally { busy = false; $('go').disabled = false; FRESH = false; if ($('fresh')) $('fresh').checked = false }
 }
 
+// ---- QUICK MEASURE + BATCH (Devon, Dec 21 2026: "pre estimates automatically on accounts when button is pressed ... all accounts
+// with confidence rate, I don't want to copy or paste") ----
+// The Prospector's "Pre-estimate all" opens this page at #batch=1 and sends its address list. After you tap Start here, each
+// address gets a QUICK measure: address lookup + Google's building outline + Solar building insights. No roof image (Solar Data
+// Layers), so it stays inside Google's free monthly amounts. Walls come from Google's building outline; the roof edge is the
+// outline plus the overhang; gutters are the roof edge times the share of gutter edges on your saved houses. Each result carries
+// the same ± bands and confidence score as a full measure, capped at 90 because the roof wasn't traced. Results go back only to
+// the window that opened this page. Quick results are not saved to the archive, so they never change the calibration.
+const QUICK_CAP = 90, BATCH_MAX = 10000;
+function gutShare() { // median gutter LF ÷ roof edge LF on your saved houses; 0.8 until 3 houses have both
+  const r = ARCH.map(h => h.final).filter(f => f && f.gutLF > 0 && f.roofLF > 0).map(f => f.gutLF / f.roofLF).sort((a, b) => a - b);
+  if (r.length < 3) return { k: 0.8, n: 0 }; const m = r.length >> 1; return { k: Math.max(0.4, Math.min(1, r.length % 2 ? r[m] : (r[m - 1] + r[m]) / 2)), n: r.length };
+}
+// One Geocoding call for the address's place, its map pin and its building outline (Geocoding v4 SearchDestinations). If that
+// answer has no pin, fall back to the usual address lookup + outline (2–3 calls).
+async function quickPlace(addr) {
+  const body = { addressQuery: { addressQuery: addr } }, ck = netKey('https://geocode.googleapis.com/v4/geocode/destinations', JSON.stringify(body));
+  let txt = null; const hit = await netGet(ck); if (hit) txt = typeof hit.body === 'string' ? hit.body : new TextDecoder().decode(hit.body);
+  if (txt == null) { await gate(); gcount('https://geocode.googleapis.com/v4/geocode/destinations');
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000);
+    try { const r = await fetch('https://geocode.googleapis.com/v4/geocode/destinations', { method: 'POST', signal: ac.signal, body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'destinations.primary,destinations.containingPlaces,destinations.subDestinations' } });
+      if (r.status === 403) throw new Error('Address lookup: the key was refused. Check the API is enabled and the key allows this site.');
+      if (r.status === 429) throw new Error('Address lookup failed (429)');
+      if (!r.ok) return null; txt = await r.text(); netPut(ck, txt) }
+    catch (e) { if (e.name === 'AbortError') return null; if (/refused|429/.test(e.message)) throw e; throw new Error('Address lookup: network error. Check your connection.') }
+    finally { clearTimeout(t) } }
+  let j = null; try { j = JSON.parse(txt) } catch (e) { return null }
+  const pr = ((j.destinations || [])[0] || {}).primary || {}, loc = pr.location || {};
+  if (!(typeof loc.latitude === 'number' && typeof loc.longitude === 'number')) return null;
+  const g = { lat: loc.latitude, lng: loc.longitude, label: pr.formattedAddress || addr }; return { g, fpLL: pickFootprint(j, g) };
+}
+async function quickMeasure(addr) {
+  let g, fpLL = null; const qp = await quickPlace(addr);
+  if (qp) { g = qp.g; fpLL = qp.fpLL } else { g = await geocode(addr); try { fpLL = await footprint(g) } catch (e) { fpLL = null } }
+  let mid = { lat: g.lat, lng: g.lng };
+  if (fpLL) { const la = fpLL.map(p => p.lat), ln = fpLL.map(p => p.lng); mid = { lat: (Math.min(...la) + Math.max(...la)) / 2, lng: (Math.min(...ln) + Math.max(...ln)) / 2 } }
+  let bi = {}; try { bi = await insights(mid.lat, mid.lng) } catch (e) { if (!fpLL) throw e; bi = {} }
+  const whole = (bi.solarPotential || {}).wholeRoofStats || {}, ga = (whole.groundAreaMeters2 || 0) * M2SQFT, segs = (bi.solarPotential || {}).roofSegmentStats || [];
+  const kx = 111320 * Math.cos(mid.lat * Math.PI / 180);
+  let wall, roof, src;
+  if (fpLL) { wall = fpLL.map(p => [(p.lng - mid.lng) * kx * M2FT, (p.lat - mid.lat) * 111320 * M2FT]); roof = inset(wall, -OVER); src = 'outline' }
+  else { const bb = bi.boundingBox; // no outline: a box with Google's roof footprint, shaped like Solar's building box
+    if (!(ga >= 700) || !(bb && bb.sw && bb.ne)) throw new Error(ga ? 'Google only has part of this building. Measure by hand.' : 'Google has no building data here.');
+    const bw = Math.abs(bb.ne.longitude - bb.sw.longitude) * kx * M2FT, bh = Math.abs(bb.ne.latitude - bb.sw.latitude) * 111320 * M2FT, asp = bw > 0 && bh > 0 ? Math.max(1, Math.min(3, Math.max(bw, bh) / Math.min(bw, bh))) : 1.5;
+    const b = Math.sqrt(ga / asp), a = ga / b; roof = [[-a / 2, -b / 2], [a / 2, -b / 2], [a / 2, b / 2], [-a / 2, b / 2]]; wall = inset(roof, OVER); src = 'box' }
+  const res = { label: g.label, bi, small: false, cutoff: false, forced: src === 'box' ? 'box' : false, kind: src === 'outline' ? 'footprint' : 'box', heightChecked: false };
+  const m = { src: 'quick', wallFP: src === 'outline', wallSet: false, edited: false, gut: [], roofSF: area(roof) };
+  // the same weaknesses errorBand() weighs, for a measure that was never traced
+  const why = [], add = (pct, t) => { if (pct > 0) why.push([pct, t]) }, q = (bi.imageryQuality || '').toUpperCase();
+  add(q === 'HIGH' ? 2 : q === 'MEDIUM' ? 4 : 7, 'imagery quality ' + (q ? q.toLowerCase() : 'unknown'));
+  if (src === 'outline') add(6, 'roof not traced, used the building outline plus overhang'); else add(15, 'no building outline, a box with Google\'s roof size');
+  if (src === 'outline' && ga) { const d = Math.abs(m.roofSF / ga - 1) * 100; if (d > 8) add(Math.min(25, d / 2), 'outline size differs ' + Math.round(d) + '% from Google\'s roof size') }
+  const base = Math.sqrt(why.reduce((t, w) => t + w[0] * w[0], 0));
+  let lf = src === 'outline' ? Math.sqrt(base * base + 4) : CAL ? Math.max(CAL.loo, Math.sqrt(base * base * 0.25 + CAL.loo * CAL.loo)) : Math.sqrt(base * base + 9);
+  const gs = gutShare(), E = { lf: Math.max(2, lf), sf: Math.max(3, lf * 2), gut: Math.max(2, Math.sqrt(base * base + (gs.n ? 8 * 8 : 12 * 12))), roof: Math.max(2, base), why };
+  const wallLF = perim(wall), wallSF = area(wall), roofLF = perim(roof), lfc = lfFor(m, g.label), sfc = sfFor(sfSrc(m), g.label);
+  if (lfc.k !== 1) E.lf = Math.max(2, LFCAL.after); if (sfc.k !== 1 && SFCAL && SFCAL.on) E.sf = Math.max(3, SFCAL.after);
+  const CF = confidence(res, m, E);
+  if (CF.score > QUICK_CAP) { CF.score = QUICK_CAP; CF.tier = CF.score >= CUTS.auto ? 'auto' : CF.score >= CUTS.check ? 'check' : 'manual' }
+  CF.why.push('quick measure: roof not traced' + (gs.n ? '' : ', gutters assumed on 80% of the roof edge'));
+  const pitch = segs.length ? segs.reduce((t, s) => t + (s.pitchDegrees || 0) * ((s.stats && s.stats.areaMeters2) || 0), 0) / Math.max(1, segs.reduce((t, s) => t + ((s.stats && s.stats.areaMeters2) || 0), 0)) : 0;
+  return { label: g.label, src, wall: r1(wallLF * lfc.k), wallE: Math.round(E.lf), sf: Math.round(wallSF * sfc.k), sfE: Math.round(E.sf), roof: r1(roofLF), gut: r1(roofLF * gs.k), gutE: Math.round(E.gut),
+    roofSF: Math.round(m.roofSF), ga: Math.round(ga), rise: pitch ? Math.round(Math.tan(pitch * Math.PI / 180) * 12) : 0, q: q.toLowerCase(), conf: { score: CF.score, tier: CF.tier, why: CF.why.slice(0, 4) } };
+}
+// The list arrives in the link (#pre=…), deflated and base64url, in parts of at most ~30,000 characters because Safari refuses
+// very long addresses. The part after # never leaves the browser. Parts are kept on this device until all have arrived.
+// Results stay on this device (am-pre) and go back to the Prospector as one file: "Save results for the Prospector".
+const BQK = 'am-bq', PREK = 'am-pre', PRE_DAYS = 30;
+const preKey = a => String(a || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); // same as the Prospector's address key
+function preAll() { try { const o = JSON.parse(localStorage.getItem(PREK)); return o && typeof o === 'object' ? o : {} } catch (e) { return {} } }
+let PRE = null; const preMap = () => PRE || (PRE = preAll());
+let preSaveT = 0; function preSave() { clearTimeout(preSaveT); preSaveT = setTimeout(() => { try { localStorage.setItem(PREK, JSON.stringify(preMap())) } catch (e) { batchSay('This browser is out of room to keep more results. Tap Save results for the Prospector now.', true) } }, 400) }
+function bqGet() { try { const o = JSON.parse(localStorage.getItem(BQK)); return o && o.id ? o : null } catch (e) { return null } }
+function bqSet(o) { try { localStorage.setItem(BQK, JSON.stringify(o)); return true } catch (e) { return false } }
+async function unpackList(b64) {
+  const s = b64.replace(/-/g, '+').replace(/_/g, '/'), bin = atob(s + '==='.slice((s.length + 3) % 4)), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const txt = await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  return txt.split('\n').map(a => a.replace(/\s+/g, ' ').trim().slice(0, 200)).filter(a => a && /\d/.test(a));
+}
+function batchLoad() { // the full list, once every part is here
+  const q = bqGet(); if (!q) { BATCH.items = []; return }
+  const got = Object.keys(q.parts || {}).length; BATCH.parts = { got, n: q.n }; if (got < q.n) { BATCH.items = []; return }
+  const seen = new Set(), items = []; for (let i = 1; i <= q.n; i++) for (const a of q.parts[i] || []) { const k = preKey(a); if (k && !seen.has(k)) { seen.add(k); items.push({ a }) } }
+  BATCH.items = items.slice(0, BATCH_MAX); const P = preMap(), fresh = it => { const r = P[preKey(it.a)]; return r && Date.now() - r.t < PRE_DAYS * DAY && (r.ok || r.final) };
+  BATCH.todo = BATCH.items.filter(it => !fresh(it)); BATCH.i = 0; BATCH.done = BATCH.items.length - BATCH.todo.length;
+}
+function batchCounts() { const P = preMap(); let ok = 0, bad = 0; for (const it of BATCH.items) { const r = P[preKey(it.a)]; if (r) { if (r.ok) ok++; else if (r.final) bad++ } } BATCH.ok = ok; BATCH.bad = bad }
+function batchDraw() {
+  const box = $('batchbox'); if (!box) return; box.hidden = !BATCH.on; if (!BATCH.on) return; batchCounts();
+  const n = BATCH.items.length, c = gcounts(), todo = (BATCH.todo || []).length - BATCH.i, left = k => Math.max(0, GFREE[k] - (c[k] || 0)), fits = Math.min(left('geo'), left('bi'));
+  const P = BATCH.parts || { got: 0, n: 0 };
+  box.innerHTML = '<h2>Pre-estimate ' + (n ? n.toLocaleString('en-US') + ' address' + (n === 1 ? '' : 'es') : 'from the Prospector') + '</h2>' +
+    (P.n && P.got < P.n ? '<p class="hint"><b>Part ' + P.got + ' of ' + P.n + ' received.</b> Go back to the Prospector and tap <b>Send part ' + (P.got + 1) + '</b>. The parts are kept on this device until all ' + P.n + ' are here.</p>' :
+      n ? '<p class="hint">Quick measure: one address + building outline lookup and one roof data lookup per new address, no roof image; addresses measured here in the last 30 days are reused for free' + (BATCH.done && !BATCH.running && BATCH.i === 0 ? ' (' + BATCH.done.toLocaleString('en-US') + ' already done)' : '') + '.</p>' +
+        '<p class="hint">Google calls from this device this month: ' + ['geo', 'bi'].map(k => ({ geo: 'address and outline lookups (Geocoding)', bi: 'roof data (Solar)' })[k] + ' ' + (c[k] || 0).toLocaleString('en-US') + ' of ' + GFREE[k].toLocaleString('en-US') + ' free').join(', ') + '. ' +
+        (todo > 0 ? (fits < todo ? '<b>About ' + fits.toLocaleString('en-US') + ' more new addresses fit in this month\'s free amount; it pauses there.</b>' : 'This fits in this month\'s free amount.') + ' Keep this page open with the screen on.' : '') + '</p>' : '<p class="hint">Tap Pre-estimate all in the Prospector to send its addresses here.</p>') +
+    (n ? '<p class="bprog"><progress max="' + n + '" value="' + BATCH.done + '"></progress> ' + BATCH.done.toLocaleString('en-US') + ' of ' + n.toLocaleString('en-US') + ' · ' + BATCH.ok.toLocaleString('en-US') + ' measured · ' + BATCH.bad.toLocaleString('en-US') + ' with no data</p>' : '') +
+    (BATCH.why ? '<p class="status' + (BATCH.why.bad ? ' bad' : '') + '">' + esc(BATCH.why.t) + '</p>' : '') +
+    '<div class="row">' + (BATCH.running ? '<button type="button" id="bstop">Stop</button>' : n && todo > 0 ? '<button type="button" class="pri" id="bgo">' + (BATCH.i || BATCH.done ? 'Continue' : 'Start') + '</button>' : '') +
+    (n && BATCH.ok + BATCH.bad && !BATCH.running ? '<button type="button" ' + (todo > 0 ? '' : 'class="pri" ') + 'id="bsave">Save results for the Prospector</button>' : '') + (!BATCH.running ? '<button type="button" id="bclose">Close this list</button>' : '') + '</div>' +
+    (n && BATCH.ok + BATCH.bad && !BATCH.running ? '<p class="hint">Then in the Prospector: Sell › Pre-estimates › <b>Load results</b>, and pick the file (it\'s in Downloads).</p>' : '');
+  const go = $('bgo'), st = $('bstop'), sv = $('bsave'); if (go) go.onclick = () => batchRun(!!(BATCH.why && BATCH.why.over)); if (st) st.onclick = () => { BATCH.stop = true; st.disabled = true; st.textContent = 'Stopping…' }; if (sv) sv.onclick = preDownload; const cl = $('bclose'); if (cl) cl.onclick = () => { try { localStorage.removeItem(BQK) } catch (e) {} BATCH.on = false; BATCH.items = []; BATCH.todo = []; BATCH.parts = null; batchDraw(); status('List closed. Results measured so far stay on this device for 30 days.') };
+}
+function batchSay(t, bad, over) { BATCH.why = t ? { t, bad: !!bad, over: !!over } : '' }
+function preFile() { // one file for the Prospector: what it needs to price each address, nothing else
+  const P = preMap(), items = [];
+  for (const it of BATCH.items) { const r = P[preKey(it.a)]; if (!r || !(r.ok || r.final)) continue;
+    items.push(r.ok ? Object.assign({ a: it.a }, r.r, { t: r.t }) : { a: it.a, t: r.t, err: r.err || 'no data' }) }
+  return { type: 'magic-measure-pre', v: 1, made: new Date().toISOString(), cuts: CUTS, items };
+}
+function preDownload() {
+  const f = preFile(); if (!f.items.length) { batchSay('Nothing measured yet.'); batchDraw(); return }
+  const d = new Date(), name = 'pre-estimates-' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + '.json';
+  const url = URL.createObjectURL(new Blob([JSON.stringify(f)], { type: 'application/json' })), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  batchSay('Saved ' + name + ' (' + f.items.length.toLocaleString('en-US') + ' addresses). In the Prospector: Sell › Pre-estimates › Load results.'); batchDraw();
+}
+async function batchRun(overFree) {
+  if (BATCH.running || !BATCH.items.length) return; if (!key) { showKey(true); status('Save your Google key, then tap Start.'); return }
+  BATCH.running = true; BATCH.stop = false; batchSay('Measuring…'); let lock = null; try { lock = await navigator.wakeLock.request('screen') } catch (e) {}
+  batchDraw();
+  let fatal = '', over = '', sayAt = 0; const P = preMap();
+  const one = async it => {
+    for (let tryN = 0; tryN < 3; tryN++) {
+      try { const r = await quickMeasure(it.a); P[preKey(it.a)] = { ok: 1, t: Date.now(), r }; preSave(); return }
+      catch (e) { const msg = String(e && e.message || e);
+        if (/key was refused/.test(msg)) { fatal = msg; BATCH.i--; return false }
+        if (/failed \(429\)|RESOURCE_EXHAUSTED|network error|took too long/.test(msg) && tryN < 2) { await new Promise(r => setTimeout(r, 15000 * (tryN + 1))); continue }
+        if (/network error/.test(msg)) { fatal = 'No connection. Tap Continue when you\'re back online.'; BATCH.i--; return false }
+        P[preKey(it.a)] = { ok: 0, final: 1, t: Date.now(), err: msg.slice(0, 160) }; preSave(); return }
+    }
+  };
+  const worker = async () => {
+    while (!BATCH.stop && !fatal && !over && BATCH.i < BATCH.todo.length) {
+      const c = gcounts(); if (!overFree && ['geo', 'bi'].some(k => (c[k] || 0) >= GFREE[k] - 50)) { over = 'Paused to stay inside Google\'s free monthly amount (' + GFREE.bi.toLocaleString('en-US') + ' of each kind of call). Save results now, or tap Continue to go past it; Google then bills your account.'; break }
+      const it = BATCH.todo[BATCH.i++]; if (await one(it) !== false) BATCH.done++;
+      if (Date.now() - sayAt > 700) { sayAt = Date.now(); batchSay('Measuring… ' + BATCH.done.toLocaleString('en-US') + ' of ' + BATCH.items.length.toLocaleString('en-US')); batchDraw() }
+    }
+  };
+  try { await Promise.all([worker(), worker(), worker()]) }
+  finally { BATCH.running = false; clearTimeout(preSaveT); try { localStorage.setItem(PREK, JSON.stringify(P)) } catch (e) {} try { lock && lock.release() } catch (e) {}
+    batchCounts(); const end = BATCH.i >= BATCH.todo.length;
+    batchSay(fatal || over || (BATCH.stop && !end ? 'Stopped. Tap Continue to pick up where it left off, or save what\'s done.' : end ? 'Done: ' + BATCH.ok.toLocaleString('en-US') + ' measured, ' + BATCH.bad.toLocaleString('en-US') + ' with no data. Tap Save results for the Prospector.' : ''), !!fatal, !!over);
+    batchDraw(); if (end && !fatal) preDownload() }
+}
+async function batchFromLink(m) { // m: [, b64, part, of, id]
+  BATCH.on = true; const part = +m[2], n = +m[3], id = m[4];
+  let list = []; try { list = await unpackList(m[1]) } catch (e) { batchSay('That part of the list could not be read. Tap Pre-estimate all in the Prospector again.', true); batchDraw(); return }
+  let q = bqGet(); if (!q || q.id !== id || q.n !== n) q = { id, n, parts: {} }; q.parts[part] = list;
+  if (!bqSet(q)) { batchSay('This browser is out of room for the list.', true); batchDraw(); return }
+  batchLoad(); batchSay(BATCH.items.length ? 'List ready: ' + BATCH.items.length.toLocaleString('en-US') + ' addresses. ' + (key ? 'Tap Start.' : 'Save your Google key, then tap Start.') : ''); batchDraw();
+  status(BATCH.items.length ? 'The Prospector\'s list is here.' : 'Part ' + part + ' of ' + n + ' received.');
+}
+window.__am.quickMeasure = quickMeasure; window.__am.gutShare = gutShare; window.__am.gcounts = gcounts; window.__am.preFile = preFile; Object.defineProperty(window.__am, 'BATCH', { get: () => BATCH });
 $('f').addEventListener('submit', run);
 $('keyf').addEventListener('submit', e => { e.preventDefault(); const v = $('keyin').value.trim(); if (!v) return; key = v; try { localStorage.setItem(KEYK, v) } catch (x) {} $('keyin').value = ''; showKey(false); status('Key saved on this device.') });
 ['move', 'gut', 'meas'].forEach(k => $('m-' + k).onclick = () => setMode(k));
@@ -1053,9 +1221,13 @@ $('forget').onclick = () => { key = ''; try { localStorage.removeItem(KEYK) } ca
 showKey(!key);
 // Opened from the Prospector's "Magic Measure" button: the address rides in the #fragment, which browsers never send
 // to any server. Read it, wipe it from the address bar and history, then measure.
-const fromLink = () => { const m = /^#a=([^&]+)(&ret=1)?$/.exec(location.hash); if (!m) return; RET = !!m[2]; let a = ''; try { a = decodeURIComponent(m[1].replace(/\+/g, ' ')) } catch (e) {}
+const fromLink = () => {
+  const pm = /^#pre=([A-Za-z0-9_-]+)&p=(\d{1,2})\/(\d{1,2})&id=([a-z0-9]{1,16})$/.exec(location.hash);
+  if (pm) { try { history.replaceState(null, '', location.pathname + location.search) } catch (e) {} if (+pm[2] >= 1 && +pm[2] <= +pm[3]) batchFromLink(pm); return }
+  const m = /^#a=([^&]+)(&ret=1)?$/.exec(location.hash); if (!m) return; RET = !!m[2]; let a = ''; try { a = decodeURIComponent(m[1].replace(/\+/g, ' ')) } catch (e) {}
   try { history.replaceState(null, '', location.pathname + location.search) } catch (e) {}
   a = a.trim().slice(0, 200); if (!a) return; $('addr').value = a; if (key) run(); else status('Save your Google key, then tap Measure.') };
 fromLink(); window.addEventListener('hashchange', fromLink);
+if (!BATCH.on && bqGet()) { BATCH.on = true; batchLoad(); batchDraw() } // a list from the Prospector that isn't finished or closed yet
 $('keyf').addEventListener('submit', () => { if ($('addr').value.trim() && !$('out').innerHTML) setTimeout(run, 0) });
 }

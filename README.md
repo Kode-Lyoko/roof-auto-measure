@@ -59,3 +59,16 @@ The score starts at 100 minus twice the structure error band, then known problem
 The score is shown on the results card, written as a `Confidence:` line in "Copy for the notes", and sent as `conf` in the `MM-SHAPE` line of "Copy for the graph". Each saved house keeps its score. Once 8 houses have a score and an on-site structure LF, the accuracy report shows each tier's real miss and offers "Use suggested cut-offs" (saved on this device only).
 
 Tests: `node test/confidence.test.js`
+
+## Pre-estimate all (batch quick measure for the Prospector)
+
+In the Prospector, **Sell › Pre-estimates › Pre-estimate all** opens this page with every account address inside the link (`#pre=…&p=1/3&id=…`). The list is deflated and base64url, split into parts of at most ~30,000 characters because Safari refuses very long addresses; tap each part in the Prospector and the parts wait on this device until all are in. The part after `#` never leaves the browser, and it is wiped from the address bar as soon as it is read.
+
+After you tap **Start**, each address gets a **quick measure**: one Geocoding call (address, map pin and Google's building outline together, Geocoding v4) and one Solar building-insights call. No roof image (Solar Data Layers), so a full list of about 6,500 houses fits in Google's free monthly amounts (10,000 Geocoding and 10,000 Building Insights). Walls are Google's building outline (with your structure LF and sq ft matching, when it's on); the roof edge is the outline plus the overhang; gutters are the roof edge times the share of gutter edges on your saved houses (80% until 3 houses have one). Each result has the usual ± bands and confidence score, capped at 90 because the roof wasn't traced; with no building outline it's a box of Google's roof size, capped at 40 (Measure by hand). Quick results are kept on this device for 30 days (`am-pre`) and never saved to the archive, so they don't change the calibration.
+
+- Google calls that really go out (not the 30-day reuse) are counted per month on this device (`am-gcount`). The batch pauses 50 short of a free amount; **Continue** goes past it, and Google bills the account from there. Google counts per billing account, so set a daily quota in Google Cloud too.
+- Three addresses at a time, at least 150 ms between calls to Google (under 400 a minute). The screen stays on while it runs where the browser allows it.
+- When it's done it saves **pre-estimates-YYYY-MM-DD.json** (also **Save results for the Prospector** at any time). In the Prospector: Sell › Pre-estimates › **Load results**. A Claude artifact can't hear back from another website, so the file is the way back.
+- **Close this list** removes the list; results stay for 30 days.
+
+Test: `python3 test/batch_quick.py`
