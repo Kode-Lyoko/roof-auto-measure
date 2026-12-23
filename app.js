@@ -103,7 +103,7 @@ function restoreShape(rec, res) {
 // ---- on-site numbers and learned estimates (Devon, Dec 17 2026: improve accuracy for gutters, attic and basement/crawl sq ft) ----
 // Your on-site numbers are the ground truth. Attic and basement/crawl can't be seen from above, so they're estimated as a share
 // of the structure footprint; the share is learned from your saved houses (same foundation and stories first), else a default.
-const FOUND = { basement: 'Basement', crawl: 'Crawl space', slab: 'Slab', mixed: 'Basement + crawl' }, DEF_RATIO = { attic: 0.9, base: 0.9 };
+const FOUND = { basement: 'Basement', crawl: 'Crawl space', slab: 'Slab', mixed: 'Basement + crawl' }, DEF_RATIO = { base: 0.9 };
 let ACTD = {}, BPCT = {}; // BPCT: basement/crawl % of the structure footprint you picked, per house // what you've typed but not saved yet, per house, so live-map edits don't wipe it
 const curHouse = () => last ? ARCH.find(h => h.k === houseKey(last.label)) : null;
 function ratio(kind, found, stories, skipK) { // kind: attic | base. Median of your on-site sq ft / structure sq ft
@@ -113,9 +113,17 @@ function ratio(kind, found, stories, skipK) { // kind: attic | base. Median of y
   for (const [ok, why] of tries) { const L = S0.filter(ok); if (L.length >= 3) return { r: med(L.map(x => x.r)), n: L.length, why } }
   return { r: DEF_RATIO[kind], n: 0, why: 'default until 3 houses have your on-site numbers' };
 }
+// Attic sq ft is Google's sq ft (Devon, Dec 22 2026): the Google sq ft you typed for the house, else Google's roof size. When Google has no
+// size, or it is far off the outline (it covers another part, or a neighbor too), the structure sq ft is used. 1.3 is the usual outline-to-roof-size
+// gap, the same check The Inspector uses.
+function atticEst(typed, ga, roofSF, structSF) {
+  if (typed > 0) return { v: typed, why: 'Google sq ft you typed' };
+  const r = ga > 0 && roofSF > 0 ? roofSF / ga / 1.3 : 0;
+  return r && Math.max(r, 1 / r) <= 1.6 ? { v: ga, why: 'Google\'s roof size' } : { v: structSF, why: 'structure sq ft, ' + (ga > 0 ? 'Google\'s roof size doesn\'t match this house' : 'no Google roof size here') };
+}
 function footEst(wallSF, act, skipK, pct) {
-  const f = act && act.found || '', s = act && act.stories || '', a = ratio('attic', f, s, skipK), b = pct ? { r: pct / 100, n: 0, why: 'you picked ' + pct + '%' } : ratio('base', f, s, skipK);
-  return { attic: wallSF * a.r, atticWhy: a, base: f === 'slab' && !pct ? 0 : wallSF * b.r, baseWhy: b, slab: f === 'slab' && !pct, pct };
+  const f = act && act.found || '', s = act && act.stories || '', b = pct ? { r: pct / 100, n: 0, why: 'you picked ' + pct + '%' } : ratio('base', f, s, skipK);
+  return { base: f === 'slab' && !pct ? 0 : wallSF * b.r, baseWhy: b, slab: f === 'slab' && !pct, pct };
 }
 function actHTML(L) {
   const h = curHouse(), a = Object.assign({}, h && h.actual || {}, ACTD[houseKey(L.label)] || {}), t = tests().find(x => x.label === L.label), v = k => a[k] != null && a[k] !== '' ? esc(a[k]) : '';
@@ -544,9 +552,9 @@ function report0() {
   if (sfc.k !== 1 && SFCAL && SFCAL.on) { E.sf = Math.max(3, SFCAL.after); E.why.push([SFCAL.after, 'sq ft matched to Google on ' + sfc.why]) }
   if ($('hand') && last && last.label === res.label) ACTD[houseKey(res.label)] = readAct(); // keep what's typed while the outline changes
   const hk0 = houseKey(res.label), ch = ARCH.find(h => h.k === hk0); if (!(hk0 in BPCT) && ch && ch.basePct) BPCT[hk0] = ch.basePct;
-  const fe = footEst(wallSF, Object.assign({}, ch && ch.actual || {}, ACTD[hk0] || {}), hk0, BPCT[hk0] || 0);
+  const fe = footEst(wallSF, Object.assign({}, ch && ch.actual || {}, ACTD[hk0] || {}), hk0, BPCT[hk0] || 0), at = atticEst(+(ch && ch.actual || {}).googleSF || 0, groundSF, roofSF, wallSFg);
   const CF = confidence(res, m, E);
-  last = { conf: CF, atticSF: fe.attic, baseSF: fe.base, E, forced: res.forced, spouts, label: res.label, src: m.src, wallSet: !!m.wallSet, wallFP: !!m.wallFP, small: res.small, roofLF, gutLF, noGut, roofSF, wallLF, lfK: lfc.k, wallLFg, wallSF, wallSFg, sfK: sfc.k, sfWhy: sfc.why, slopeSF, groundSF, pitch, rise, segs: segs.length, date: res.bi.imageryDate, q: res.bi.imageryQuality, sides, edited };
+  last = { conf: CF, atticSF: at.v, atticWhy: at.why, baseSF: fe.base, E, forced: res.forced, spouts, label: res.label, src: m.src, wallSet: !!m.wallSet, wallFP: !!m.wallFP, small: res.small, roofLF, gutLF, noGut, roofSF, wallLF, lfK: lfc.k, wallLFg, wallSF, wallSFg, sfK: sfc.k, sfWhy: sfc.why, slopeSF, groundSF, pitch, rise, segs: segs.length, date: res.bi.imageryDate, q: res.bi.imageryQuality, sides, edited };
   const d = last.date ? [last.date.month, last.date.day, last.date.year].filter(Boolean).join('/') : '';
   $('out').innerHTML =
     '<h2>' + esc(res.label) + '</h2>' +
@@ -560,7 +568,7 @@ function report0() {
     '<tr><td>Downspouts (est.)</td><td>' + spouts + ' (about 1 per 35 ft of gutter, at least 1 per gutter run)</td></tr>' +
     '<tr><td>Gutter edges</td><td>' + (noGut ? 'The roofline, less the ' + noGut + ' edge' + (noGut > 1 ? 's' : '') + ' you turned off' : 'The whole roofline') + '. Tap Gutters on/off to change an edge.</td></tr>' +
     '<tr><td>Roof edge, all sides</td><td>' + nE(roofLF) + ' LF</td></tr>' +
-    '<tr><td>Attic sq ft (est.)</td><td>' + nE(fe.attic) + '<small class="hint"> · ' + Math.round(fe.atticWhy.r * 100) + '% of structure, ' + esc(fe.atticWhy.why) + '</small></td></tr>' +
+    '<tr><td>Attic sq ft (est.)</td><td>' + nE(at.v) + '<small class="hint"> · ' + esc(at.why) + '</small></td></tr>' +
     '<tr><td>Basement / crawl sq ft (est.)<div class="pcts" role="group" aria-label="Basement or crawl space, share of the foundation">' + [100, 75, 50, 25].map(v => '<button type="button" data-bpct="' + v + '" aria-pressed="' + (fe.pct === v) + '">' + v + '%</button>').join('') + '</div></td><td>' + (fe.slab ? 'none (slab)' : nE(fe.base) + '<small class="hint"> · ' + Math.round(fe.baseWhy.r * 100) + '% of the ' + nE(wallSF) + ' sq ft foundation, ' + esc(fe.baseWhy.why) + (fe.pct ? '' : '. Tap a % to set it') + '</small>') + '</td></tr>' +
     '<tr><td>Roof footprint (from above)</td><td>' + nE(roofSF) + ' sq ft</td></tr>' +
     (groundSF ? '<tr><td>Google\'s roof footprint</td><td>' + nE(groundSF) + ' sq ft</td></tr>' : '') +
@@ -678,7 +686,7 @@ function showTests() {
 }
 function notesText() {
   const L = last; if (!L) return '';
-    return [L.label, (L.conf ? 'Confidence: ' + L.conf.score + '/100, ' + TIER[L.conf.tier] + (L.conf.tier === 'manual' ? ' (do not quote)' : '') + '\n' : '') + (L.small && !L.edited ? 'DO NOT USE: only part of the house was outlined\n' : '') + (L.forced ? 'FORCED ESTIMATE (roof not traced, from Google building box)\n' : '') + 'Gutters: ' + nE(L.gutLF) + ' LF ±' + Math.round(L.E.gut) + '%' + (L.noGut ? ' (' + L.noGut + ' roof edge' + (L.noGut > 1 ? 's' : '') + ' without gutter)' : ''), 'Downspouts (est.): ' + L.spouts, 'Roof edge, all sides: ' + nE(L.roofLF) + ' LF', (L.wallSet ? 'Structure (traced on map): ' : L.wallFP ? 'Structure (Google building outline' + (L.lfK && L.lfK !== 1 ? ', matched to your on-site LF' : '') + '): ' : 'Structure (est. ' + OVER + ' ft inside roof edge): ') + nE(L.wallLFg || L.wallLF) + ' LF ±' + Math.round(L.E.lf) + '%', 'Structure sq ft' + (L.sfK && L.sfK !== 1 ? ' (matched to Google)' : L.wallSet || L.wallFP ? '' : ' (est.)') + ': ' + nE(L.wallSFg || L.wallSF) + ' ±' + Math.round(L.E.sf) + '%', 'Roof footprint: ' + nE(L.roofSF) + ' sq ft']
+    return [L.label, (L.conf ? 'Confidence: ' + L.conf.score + '/100, ' + TIER[L.conf.tier] + (L.conf.tier === 'manual' ? ' (do not quote)' : '') + '\n' : '') + (L.small && !L.edited ? 'DO NOT USE: only part of the house was outlined\n' : '') + (L.forced ? 'FORCED ESTIMATE (roof not traced, from Google building box)\n' : '') + 'Gutters: ' + nE(L.gutLF) + ' LF ±' + Math.round(L.E.gut) + '%' + (L.noGut ? ' (' + L.noGut + ' roof edge' + (L.noGut > 1 ? 's' : '') + ' without gutter)' : ''), 'Downspouts (est.): ' + L.spouts, 'Roof edge, all sides: ' + nE(L.roofLF) + ' LF', (L.wallSet ? 'Structure (traced on map): ' : L.wallFP ? 'Structure (Google building outline' + (L.lfK && L.lfK !== 1 ? ', matched to your on-site LF' : '') + '): ' : 'Structure (est. ' + OVER + ' ft inside roof edge): ') + nE(L.wallLFg || L.wallLF) + ' LF ±' + Math.round(L.E.lf) + '%', 'Structure sq ft' + (L.sfK && L.sfK !== 1 ? ' (matched to Google)' : L.wallSet || L.wallFP ? '' : ' (est.)') + ': ' + nE(L.wallSFg || L.wallSF) + ' ±' + Math.round(L.E.sf) + '%', 'Roof footprint: ' + nE(L.roofSF) + ' sq ft', 'Attic sq ft (' + L.atticWhy + '): ' + nE(L.atticSF)]
     .concat(L.slopeSF ? ['Sloped roof surface: ' + nE(L.slopeSF) + ' sq ft'] : [], L.pitch ? ['Average pitch: about ' + L.rise + '/12'] : [], ['Source: Magic Measure (Google Solar API roof data)' + (L.src === 'map' ? ', checked on Google satellite and map view' : '') + (L.edited ? ', outline adjusted by hand' : '') + '. Verify on site.']).join('\n');
 }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); return true } catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy') } catch (x) {} a.remove(); return ok } }
