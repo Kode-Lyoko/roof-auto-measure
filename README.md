@@ -15,7 +15,9 @@ Test: `python3 test/partial_building.py` (fakes Google, no key needed).
 
 ## Fixing the result
 
-- **Fix corners:** drag a green corner; drag a white dot on an edge to add a corner; double-tap a corner to remove it. **Reset** goes back to Google's outline.
+The roof edge isn't drawn over the house. It shows in yellow while Fix corners, Gutters on/off, Roof edge or Remove corner is on; tap the button again to hide it. Edges with no gutter stay marked in orange.
+
+- **Fix corners:** drag a yellow corner; drag a white dot on an edge to add a corner; double-tap a corner to remove it. **Reset** goes back to Google's outline.
 - **Gutters on/off:** the roofline is the gutter line, so every roof edge counts to start with. Tap an edge to take it off (orange dashed), such as a gable end; Gutter LF then leaves it out. Houses saved before Dec 22 2026 hold guessed marks, so they reopen with every edge counted unless you had ticked "Gutter edges on the outline match the house".
 - **Measure:** drag on the picture to read a distance in feet.
 
@@ -25,7 +27,7 @@ Every measurement shown, copied or saved for the Prospector is an even number: L
 
 ## Live map (Satellite + Map)
 
-Tap **Live map** after a measure. The roof outline (green) and wall outline (white) sit on a live Google map. Match the green line to the roof edge on **Satellite**, and the white line to the gray building outline on **Map** view; the white line then gives structure LF and sq ft instead of the 1.25 ft estimate. Gutters on/off, Remove corner and Measure work on the map too. Needs Maps JavaScript API enabled on the key.
+Tap **Live map** after a measure. The wall outline (white) sits on a live Google map. Tap **Roof edge** to see the roof outline (yellow) and match it to the roof on **Satellite**, and the white line to the gray building outline on **Map** view; the white line then gives structure LF and sq ft instead of the 1.25 ft estimate. Gutters on/off, Remove corner and Measure work on the map too. Needs Maps JavaScript API enabled on the key.
 
 ## Address book
 
