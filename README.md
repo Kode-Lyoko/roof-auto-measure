@@ -16,8 +16,12 @@ Test: `python3 test/partial_building.py` (fakes Google, no key needed).
 ## Fixing the result
 
 - **Fix corners:** drag a green corner; drag a white dot on an edge to add a corner; double-tap a corner to remove it. **Reset** goes back to Google's outline.
-- **Gutters on/off:** tap a roof edge to mark it as having no gutter (orange dashed), such as a gable end. Gutter LF counts only the green edges.
+- **Gutters on/off:** the roofline is the gutter line, so every roof edge counts to start with. Tap an edge to take it off (orange dashed), such as a gable end; Gutter LF then leaves it out. Houses saved before Dec 22 2026 hold guessed marks, so they reopen with every edge counted unless you had ticked "Gutter edges on the outline match the house".
 - **Measure:** drag on the picture to read a distance in feet.
+
+## Even numbers
+
+Every measurement shown, copied or saved for the Prospector is an even number: LF and sq ft go up to the next even number, and the lengths written on single sides (and the Measure tool) go to the nearest even foot. On-site numbers you type stay as typed, and the archive keeps the exact numbers so the matching below still learns from them. The outlines in "Copy for the graph" are exact too. Test: `python3 test/even_gutters.py`.
 
 ## Live map (Satellite + Map)
 
@@ -64,7 +68,7 @@ Tests: `node test/confidence.test.js`
 
 In the Prospector, **Sell › Pre-estimates › Pre-estimate all** opens this page with every account address inside the link (`#pre=…&p=1/3&id=…`). The list is deflated and base64url, split into parts of at most ~30,000 characters because Safari refuses very long addresses; tap each part in the Prospector and the parts wait on this device until all are in. The part after `#` never leaves the browser, and it is wiped from the address bar as soon as it is read.
 
-After you tap **Start**, each address gets a **quick measure**: one Geocoding call (address, map pin and Google's building outline together, Geocoding v4) and one Solar building-insights call. No roof image (Solar Data Layers), so a full list of about 6,500 houses fits in Google's free monthly amounts (10,000 Geocoding and 10,000 Building Insights). Walls are Google's building outline (with your structure LF and sq ft matching, when it's on); the roof edge is the outline plus the overhang; gutters are the roof edge times the share of gutter edges on your saved houses (80% until 3 houses have one). Each result has the usual ± bands and confidence score, capped at 90 because the roof wasn't traced; with no building outline it's a box of Google's roof size, capped at 40 (Measure by hand). Quick results are kept on this device for 30 days (`am-pre`) and never saved to the archive, so they don't change the calibration.
+After you tap **Start**, each address gets a **quick measure**: one Geocoding call (address, map pin and Google's building outline together, Geocoding v4) and one Solar building-insights call. No roof image (Solar Data Layers), so a full list of about 6,500 houses fits in Google's free monthly amounts (10,000 Geocoding and 10,000 Building Insights). Walls are Google's building outline (with your structure LF and sq ft matching, when it's on); the roof edge is the outline plus the overhang; gutters are that same roof edge. Each result has the usual ± bands and confidence score, capped at 90 because the roof wasn't traced; with no building outline it's a box of Google's roof size, capped at 40 (Measure by hand). Quick results are kept on this device for 30 days (`am-pre`) and never saved to the archive, so they don't change the calibration.
 
 - Google calls that really go out (not the 30-day reuse) are counted per month on this device (`am-gcount`). The batch pauses 50 short of a free amount; **Continue** goes past it, and Google bills the account from there. Google counts per billing account, so set a daily quota in Google Cloud too.
 - Three addresses at a time, at least 150 ms between calls to Google (under 400 a minute). The screen stays on while it runs where the browser allows it.
