@@ -2,7 +2,7 @@
 the next one's structure LF is scaled by the median on-site ÷ Magic Measure ratio of the other houses, only when that gets
 closer. Uses the 7 real pairs from Devon's archive (Dec 19 2026). Google is faked; no key needed.
 Run: python3 test/structure_lf.py   (needs playwright with Chromium/Chrome)"""
-import json, os, statistics, tempfile
+import json, math, os, statistics, tempfile
 SRC = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'partial_building.py'), encoding='utf-8').read()
 exec(SRC[:SRC.index('near = lambda')])  # the fake-Google harness: measure(), solar(), FOOT, CORNER, roof, shed, WALL_LF ...
 from playwright.sync_api import sync_playwright
@@ -33,7 +33,7 @@ with sync_playwright() as p:
     check("Devon's 7 houses: closer to on-site LF", c['on'] and abs(c['before'] - 10.9) < 0.1 and abs(c['after'] - 6.1) < 0.1, {'before %': round(c['before'], 1), 'after %': round(c['after'], 1)})
     check('± is the measured miss', abs(r['lf'] - max(2, c['after'])) < 0.01, round(r['lf'], 2))
     line = next(l for l in r['graph'].split('\n') if l.startswith('Structure ('))
-    check('copy text carries the matched LF', 'matched to your on-site LF' in line and str(round(r['raw'] * want + 0.45)) in line.replace(',', ''), line)
+    check('copy text carries the matched LF', 'matched to your on-site LF' in line and str(2 * math.ceil((r['raw'] * want - .05) / 2)) in line.replace(',', ''), line)
     check('archive card shows before and after', '10.9% off on average, now 6.1%' in r['arch'], '')
     r = run(ESTIMATED, PAIRS)
     check('walls estimated inside the roof edge: not touched', not r['fp'] and r['k'] == 1, {'k': r['k']})

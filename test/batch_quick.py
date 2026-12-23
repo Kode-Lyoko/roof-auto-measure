@@ -74,7 +74,7 @@ with sync_playwright() as p:
     by = {x['a']: x for x in f['items']}
     a = by[ADDR[0]]
     assert abs(a['wall'] / WALL_LF - 1) < 0.01 and abs(a['sf'] / WALL_SF - 1) < 0.01, a
-    assert a['src'] == 'outline' and a['roof'] > a['wall'] and 0 < a['gut'] < a['roof'] and a['wallE'] >= 2, a
+    assert a['src'] == 'outline' and a['roof'] > a['wall'] and a['gut'] == a['roof'] and all(a[k] % 2 == 0 for k in ('wall', 'sf', 'roof', 'gut', 'roofSF', 'ga')) and a['wallE'] >= 2, a
     assert a['conf']['score'] <= 90 and a['conf']['tier'] in ('auto', 'check'), a['conf']
     bx = by[ADDR[2]]
     assert bx['src'] == 'box' and bx['conf']['tier'] == 'manual' and bx['conf']['score'] <= 40, bx
