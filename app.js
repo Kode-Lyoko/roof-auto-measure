@@ -78,9 +78,9 @@ function nums(L) { return { wallLF: r1(L.wallLF), wallLFg: r1(L.wallLFg || L.wal
   E: { lf: r1(L.E.lf), sf: r1(L.E.sf), gut: r1(L.E.gut) }, conf: L.conf ? { score: L.conf.score, tier: L.conf.tier } : null, src: L.src, wallSet: !!L.wallSet, wallFP: !!L.wallFP, forced: L.forced || '', small: !!L.small, edited: !!L.edited, over: OVER, atticEst: Math.round(L.atticSF || 0), baseEst: Math.round(L.baseSF || 0) } }
 function shapeLL() {
   const q = p => [Math.round(p.lat * 1e7) / 1e7, Math.round(p.lng * 1e7) / 1e7];
-  if (view === 'map' && G.roof) { const f = a => a.map(p => q({ lat: p.lat(), lng: p.lng() })); return { src: 'map', roof: f(pathArr(G.roof)), wall: f(pathArr(G.wall)), gut: G.gut.slice(), gutAll: 1, wallSet: !!G.wallSet, wallFP: !!G.wallFP, edited: !!G.edited } }
+  if (view === 'map' && G.roof) { const f = a => a.map(p => q({ lat: p.lat(), lng: p.lng() })); return { src: 'map', roof: f(pathArr(G.roof)), wall: f(pathArr(G.wall)), gut: G.gut.slice(), gutAll: 1, wallSet: !!G.wallSet, wallFP: !!G.wallFP, edited: !!G.edited, moved: !!G.moved, lined: 1 } }
   if (!S || S.P.length < 3) return null; const f = P => P.map(p => q(px2ll(p, S.res)));
-  return { src: 'photo', roof: f(S.P), wall: f(wallPx()), gut: S.gut.slice(), gutAll: 1, wallSet: false, wallFP: !!(S.wall && !roofEdited()), edited: roofEdited() };
+  return { src: 'photo', roof: f(S.P), wall: f(wallPx()), gut: S.gut.slice(), gutAll: 1, wallSet: false, wallFP: !!(S.wall && !roofEdited()), edited: roofEdited(), lined: 1 };
 }
 // called after every report(): the first report of a fresh measure is Google's untouched result ("auto"), the latest is "final"
 function archiveNote() { if (!RUN || !last || !S) return; if (!RUN.auto) RUN.auto = nums(last); clearTimeout(saveT); saveT = setTimeout(archiveSave, 800) }
@@ -95,7 +95,9 @@ async function archiveSave() {
 }
 // re-open a house from the archive: your last outline goes back on the photo and the live map
 function restoreShape(rec, res) {
-  const s = rec && rec.shape; if (!s || !s.roof || s.roof.length < 3) return false;
+  let s = rec && rec.shape; if (!s || !s.roof || s.roof.length < 3) return false;
+  if (res.slide && !s.lined && !s.edited && !s.wallSet) { // saved before outlines were lined up with the photo, and never fixed by hand
+    const mv = a => a && a.map(([lat, lng]) => { const p = ll2px({ lat, lng }, res), q = px2ll([p[0] + res.slide[0], p[1] + res.slide[1]], res); return [q.lat, q.lng] }); s = Object.assign({}, s, { wall: mv(s.wall), roof: res.kind === 'footprint' ? mv(s.roof) : s.roof }) }
   S.P = s.roof.map(([lat, lng]) => ll2px({ lat, lng }, res)); const own = s.gutAll || (rec.actual && rec.actual.gutOK); // older saves hold guessed marks: only trust the ones checked on site
   S.gut = own && s.gut && s.gut.length === S.P.length ? s.gut.slice() : allGutters(S.P);
   RESTORE = { res, s: Object.assign({}, s, { gut: S.gut.slice() }) }; return true;
@@ -437,7 +439,24 @@ function chooseOutline(o) {
   if (B && !edge && m2(B) < 1500 && (!a.ol || ref < SMALL && more)) return pack(b, 'whole', { solarPartial: !!more }); // step outside the box
   return pack(a, 'trace', { cutoff: !!more, small: !!ref && ref < SMALL && (!a.ol || !!more) });
 }
-window.__am = { graphText, shapeFt, calibrate, get CAL() { return CAL }, get OVER() { return OVER }, pickFootprint, chooseOutline, rowsToBook, parseCSV, readXlsx, importFile, addToBook, book, errorBand, lfCalibrate, lfFor, get LFCAL() { return LFCAL }, sfCalibrate, sfFor, get SFCAL() { return SFCAL }, boxOutline, refineByHeight, edgeFeatures, learnStats, llToUtm, ll2px, get G() { return G }, sideLabels, get MINLAB() { return MINLAB }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
+// ---- line the building outline up with the photo ----
+// Google draws building outlines from its map, not from the photo, so the two can sit a few feet apart (Devon, Dec 24 2026: "why is the
+// outline not center with satellite view"). Slide the outline, never resize it, to where its sides fall on the edges of the roof in
+// Google's roof image. A side shared with an attached neighbour has no edge there, so it can't pull the outline; a tie means no move.
+const SLIDE = 3; // m, about 10 ft: further than that is probably another roof
+function alignShift(o) { // fp: outline in mask pixels. Returns [dx, dy] in mask pixels, or null to leave it
+  const { mask, dsm, w, h, px, fp } = o; if (!mask || !fp || fp.length < 3) return null;
+  const xs = fp.map(p => p[0]), ys = fp.map(p => p[1]), m = dsm ? refineByHeight(mask, dsm, w, h, [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], px).mask : mask;
+  const P = inset(fp, -OVER / M2FT / px), sg = Math.sign(P.reduce((t, a, i) => { const b = P[(i + 1) % P.length]; return t + a[0] * b[1] - b[0] * a[1] }, 0)) || 1, T = [];
+  P.forEach((a, i) => { const b = P[(i + 1) % P.length], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy), n = Math.round(L * px / 0.25); for (let j = 0; j < n; j++) { const t = (j + .5) / n; T.push([a[0] + dx * t, a[1] + dy * t, dy / L * sg / px, -dx / L * sg / px]) } }); // point on a side, then 1 m outward
+  if (!T.length) return null;
+  const at = (x, y) => { x = Math.floor(x); y = Math.floor(y); return x >= 0 && y >= 0 && x < w && y < h && m[y * w + x] ? 1 : 0 };
+  const score = (X, Y) => { let t = 0; for (const [x, y, nx, ny] of T) for (const d of [.3, .6, .9]) t += at(x + X - nx * d, y + Y - ny * d) - at(x + X + nx * d, y + Y + ny * d); return t / T.length / 3 }; // 1 = roof inside and none outside, all the way round
+  const s0 = score(0, 0); let best = null, bs = s0 + .08; // it has to fit clearly better, and more so the further it moves
+  for (let i = -15; i <= 15; i++) for (let j = -15; j <= 15; j++) { const d = Math.hypot(i, j) * .2; if (d < .3 || d > SLIDE) continue; const v = score(i * .2 / px, j * .2 / px) - .03 * d; if (v > bs) { bs = v; best = [i * .2 / px, j * .2 / px] } }
+  return best;
+}
+window.__am = { alignShift, graphText, shapeFt, calibrate, get CAL() { return CAL }, get OVER() { return OVER }, pickFootprint, chooseOutline, rowsToBook, parseCSV, readXlsx, importFile, addToBook, book, errorBand, lfCalibrate, lfFor, get LFCAL() { return LFCAL }, sfCalibrate, sfFor, get SFCAL() { return SFCAL }, boxOutline, refineByHeight, edgeFeatures, learnStats, llToUtm, ll2px, get G() { return G }, sideLabels, get MINLAB() { return MINLAB }, showView, mapTool, mapType, utmToLL, px2ll, blob, trace, dp, square, outline, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
 
 // ---- picture + editable outline ----
 // S holds the live outline in image pixels. Edges flagged false in S.gut have no gutter (gable ends, porches).
@@ -473,7 +492,7 @@ const roofEdited = () => JSON.stringify(S.P) !== JSON.stringify(S.orig.P);
 const wallPx = () => S.wall && !roofEdited() ? S.wall : inset(S.P, OVER / S.f); // after a hand fix on the photo, walls follow the fixed roof
 // The roof edge isn't drawn over the house (Devon, Dec 23 2026: "Remove green outline"). It shows, in the yellow of its lengths, only while a
 // tool that changes it is on. Edges with no gutter stay marked in orange.
-const EDGE = '#ffd166', showsEdge = t => t === 'move' || t === 'roof' || t === 'gut' || t === 'del';
+const EDGE = '#ffd166', showsEdge = t => t === 'move' || t === 'slide' || t === 'roof' || t === 'gut' || t === 'del';
 function draw() {
   const c = $('cv'), x = c.getContext('2d'), w = c.width, P = S.P, n = P.length, u = w / ((c.getBoundingClientRect().width) || w); // u = 1 css px, so marks stay finger-sized
   x.setLineDash([]); x.drawImage(base, 0, 0);
@@ -581,7 +600,7 @@ function report0() {
     (sides.length ? '<tr><td>Sides, roof edge</td><td>' + sides.filter(s => s >= 1).map(fmtL).join(', ') + '</td></tr>' : '') +
     (groundSF && roofSF > groundSF * 1.3 ? '<tr><td colspan="2" class="warn">This outline is much bigger than Google\'s own roof size (' + nE(roofSF) + ' vs ' + nE(groundSF) + ' sq ft). It may include a neighbor\'s roof. Fix corners or check it on the Live map.</td></tr>' : '') +
     '<tr><td>How sure</td><td>' + esc(E.why.map(w => w[1] + ' (±' + Math.round(w[0]) + '%)').join('; ') + (m.wallSet ? '' : m.wallFP ? '; structure is Google\'s building outline' : '; structure uses a ' + OVER + ' ft overhang guess')) + '</td></tr>' +
-    '<tr><td>Building outline</td><td>' + (res.fp ? 'Found, ' + nE(area(res.fp) * S.f * S.f) + ' sq ft' + (part ? '. Solar data only covered part of the house, so it wasn\'t used for size' : '') : esc('Not available' + (res.fpWhy ? ': ' + res.fpWhy : ' for this address'))) + '</td></tr>' +
+    '<tr><td>Building outline</td><td>' + (res.fp ? 'Found, ' + nE(area(res.fp) * S.f * S.f) + ' sq ft' + (res.slide ? ', moved ' + Math.max(1, Math.round(Math.hypot(...res.slide) * S.f)) + ' ft to line up with the roof photo' : '') + (part ? '. Solar data only covered part of the house, so it wasn\'t used for size' : '') : esc('Not available' + (res.fpWhy ? ': ' + res.fpWhy : ' for this address'))) + '</td></tr>' +
     '<tr><td>Shadows</td><td>' + (res.heightChecked ? 'Checked with Google\'s height map' + (res.shadowFt2 >= 5 ? ': ' + nE(res.shadowFt2) + ' sq ft at ground level left out' : '') : 'No height map for this spot; check edges by eye') + '</td></tr>' +
     '<tr><td>Imagery</td><td>' + esc([d, last.q ? last.q.toLowerCase() + ' quality' : ''].filter(Boolean).join(', ')) + '</td></tr>' +
     '<tr><td>Outline</td><td>' + (m.src === 'map' ? 'Live map: walls ' + (m.wallSet ? 'traced on Map view' : m.wallFP ? 'from Google\'s building outline' : 'estimated ' + OVER + ' ft in') : (edited ? 'Fixed by hand on photo' : res.kind === 'footprint' ? 'Google\'s building outline plus ' + OVER + ' ft overhang' : 'As Google traced it')) + '</td></tr>' +
@@ -755,10 +774,10 @@ async function showView(v) {
   status('To fix the outline, tap Roof edge or Walls.'); report(); return true;
 }
 function buildMap() {
-  const res = S.res; G.res = res; G.gut = S.gut.slice(); G.wallSet = false; G.wallFP = !!S.wall && !roofEdited(); G.edited = false;
+  const res = S.res; G.res = res; G.gut = S.gut.slice(); G.wallSet = false; G.wallFP = !!S.wall && !roofEdited(); G.edited = G.moved = G.moving = false;
   let roofLL = S.P.map(p => LL(px2ll(p, res))), wallLL = wallPx().map(p => LL(px2ll(p, res)));
   if (RESTORE && RESTORE.res === res) { const v = RESTORE.s, toLL = a => a.map(([lat, lng]) => LL({ lat, lng })); RESTORE = null; // back from the archive
-    roofLL = toLL(v.roof); if (v.wall && v.wall.length >= 3) wallLL = toLL(v.wall); G.gut = v.gut && v.gut.length === roofLL.length ? v.gut.slice() : S.gut.slice(); G.wallSet = !!v.wallSet; G.wallFP = !!v.wallFP; G.edited = !!v.edited }
+    roofLL = toLL(v.roof); if (v.wall && v.wall.length >= 3) wallLL = toLL(v.wall); G.gut = v.gut && v.gut.length === roofLL.length ? v.gut.slice() : S.gut.slice(); G.wallSet = !!v.wallSet; G.wallFP = !!v.wallFP; G.edited = !!v.edited; G.moved = !!v.moved }
   const b = new google.maps.LatLngBounds(); roofLL.forEach(p => b.extend(p));
   if (!G.map) {
     G.map = new google.maps.Map($('gmap'), { mapTypeId: 'satellite', tilt: 0, heading: 0, rotateControl: false, mapTypeControl: false, streetViewControl: false, fullscreenControl: true, clickableIcons: false, gestureHandling: 'greedy', maxZoom: 22, disableDoubleClickZoom: true });
@@ -769,7 +788,7 @@ function buildMap() {
   G.wall = new google.maps.Polygon({ map: G.map, paths: wallLL, strokeColor: '#ffffff', strokeWeight: 2, fillColor: '#ffffff', fillOpacity: .08, zIndex: 1 });
   G.meas = new google.maps.Polyline({ map: G.map, path: [], strokeColor: '#5ab0ff', strokeWeight: 3, zIndex: 3 }); G.measPts = [];
   watchPath(G.roof, 'roof'); watchPath(G.wall, 'wall');
-  [G.roof, G.wall].forEach(pg => pg.addListener('click', e => polyClick(pg, e)));
+  [G.roof, G.wall].forEach(pg => pg.addListener('click', e => polyClick(pg, e))); watchSlide();
   fitHouse(roofLL, b); mapTool(''); mapType('satellite'); mapLabels();
 }
 // Zoom so the house fills the map (Devon, Dec 17 2026: about twice as close as fitBounds' padded fit). fitBounds only steps whole
@@ -797,11 +816,20 @@ function mapLabels() {
 }
 function watchPath(pg, which) {
   const p = pg.getPath(), on = kind => () => {
+    if (G.moving) return; // sliding the whole outline changes no size
     if (which === 'wall') G.wallSet = true; else G.edited = true;
     if (which === 'roof' && kind === 'insert') { /* keep gutter flags lined up with edges */ }
     syncGut(); drawNoGut(); mapLabels(); report();
   };
   p.addListener('set_at', on('set')); p.addListener('insert_at', i => { if (which === 'roof') G.gut.splice(i, 0, G.gut[i - 1] !== false); on('insert')() }); p.addListener('remove_at', i => { if (which === 'roof') G.gut.splice(Math.max(0, i - 1), 1); on('remove')() });
+}
+// Move outline: drag the roof edge or the walls and both go together, same shape and size.
+function watchSlide() {
+  const both = [G.roof, G.wall]; both.forEach((pg, i) => { let was = null; const other = both[1 - i];
+    pg.addListener('dragstart', () => { G.moving = true; was = both.map(pathArr); other.setOptions({ visible: false }); if (G.lab) G.lab.setMap(null) });
+    pg.addListener('dragend', () => { if (!was) return; const from = was[i][0], to = pathArr(pg)[0], a = to.lat() - from.lat(), b = to.lng() - from.lng();
+      both.forEach((q, j) => { const path = q.getPath(); was[j].forEach((p, n) => path.setAt(n, LL({ lat: p.lat() + a, lng: p.lng() + b }))) });
+      was = null; other.setOptions({ visible: true }); setTimeout(() => { G.moving = false; G.moved = true; drawNoGut(); mapLabels(); report() }, 0) }) });
 }
 function syncGut() { const n = G.roof.getPath().getLength(); while (G.gut.length < n) G.gut.push(true); G.gut.length = n }
 function drawNoGut() {
@@ -824,12 +852,12 @@ function mapClick(ll) {
   else $('maphint').textContent = 'Now tap the second point.';
 }
 function mapTool(t) {
-  G.tool = t; ['roof', 'wall', 'gut', 'del', 'meas'].forEach(k => $('t-' + k).setAttribute('aria-pressed', String(k === t)));
+  G.tool = t; ['slide', 'roof', 'wall', 'gut', 'del', 'meas'].forEach(k => $('t-' + k).setAttribute('aria-pressed', String(k === t)));
   G.roof.setEditable(t === 'roof' || t === 'del'); G.wall.setEditable(t === 'wall' || t === 'del');
-  G.roof.setOptions({ clickable: showsEdge(t), strokeOpacity: showsEdge(t) ? 1 : 0 }); G.wall.setOptions({ clickable: t === 'wall' || t === 'del' });
+  G.roof.setOptions({ clickable: showsEdge(t), draggable: t === 'slide', strokeOpacity: showsEdge(t) ? 1 : 0 }); G.wall.setOptions({ clickable: t === 'wall' || t === 'del' || t === 'slide', draggable: t === 'slide' });
   if (t !== 'meas') { G.measPts = []; G.meas.setPath([]) }
-  $('maphint').textContent = { '': 'Tap Roof edge or Walls to see and drag the corners.', roof: 'Drag the yellow corners onto the roof edge (best on Satellite). Drag a small middle dot to add a corner.', wall: 'Drag the white corners onto the gray building outline (best on Map view). This becomes your structure LF.', gut: 'Tap a yellow roof edge to switch gutter on/off.', del: 'Tap a corner to remove it.', meas: 'Tap two points on the map to measure.' }[t];
-  if (t === 'wall' && G.type !== 'roadmap') mapType('roadmap'); if (t === 'roof' && G.type !== 'satellite') mapType('satellite');
+  $('maphint').textContent = { '': 'Outline off the roof? Tap Move outline. To change its shape, tap Roof edge or Walls.', slide: 'Drag the outline onto the roof. The sizes stay the same.', roof: 'Drag the yellow corners onto the roof edge (best on Satellite). Drag a small middle dot to add a corner.', wall: 'Drag the white corners onto the gray building outline (best on Map view). This becomes your structure LF.' + (G.moved || S.res.slide ? ' The outline was lined up with the photo, so on Map view it sits a few feet off the gray building. That is fine: the sizes are the same.' : ''), gut: 'Tap a yellow roof edge to switch gutter on/off.', del: 'Tap a corner to remove it.', meas: 'Tap two points on the map to measure.' }[t];
+  if (t === 'wall' && G.type !== 'roadmap') mapType('roadmap'); if ((t === 'roof' || t === 'slide') && G.type !== 'satellite') mapType('satellite');
 }
 function mapType(t) { G.type = t; G.map.setMapTypeId(t); if (t === 'roadmap' && G.map.getZoom() < 19) G.map.setZoom(19); ['satellite', 'roadmap'].forEach(k => $('mt-' + k).setAttribute('aria-pressed', String(k === t))) }
 function resetMap() { if (S) { buildMap(); report(); status('Live map outline reset.') } }
@@ -1031,6 +1059,9 @@ async function run(e) {
     const k = res.mw / rgb.w, pick = chooseOutline({ mask: mk && mk.bands[0], dsm: mk && dsm && dsm.w === mk.w && dsm.h === mk.h ? dsm.bands[0] : null, w: mk ? mk.w : rgb.w, h: mk ? mk.h : rgb.h, px: mk ? mk.px : rgb.px,
       detail: $('detail').value, clip: clip || clipRgb, fp: res.fp ? res.fp.map(p => [p[0] * k, p[1] * k]) : null, ga: ((bi.solarPotential || {}).wholeRoofStats || {}).groundAreaMeters2 });
     let ol = pick.ol; ['kind', 'small', 'cutoff', 'solarPartial', 'heightChecked'].forEach(n => res[n] = pick[n]); res.shadowFt2 = mk ? (pick.dropped || 0) * mk.px * mk.px * M2SQFT : 0;
+    if (res.fp && mk) { const mv = alignShift({ mask: mk.bands[0], dsm: dsm && dsm.w === mk.w && dsm.h === mk.h ? dsm.bands[0] : null, w: mk.w, h: mk.h, px: mk.px, fp: res.fp.map(p => [p[0] * k, p[1] * k]) });
+      if (mv) { res.slide = [mv[0] / k, mv[1] / k]; res.fp = res.fp.map(p => [p[0] + res.slide[0], p[1] + res.slide[1]]); // the traced roof edge already follows the photo
+        if (ol && res.kind === 'footprint') ol = { px: ol.px.map(p => [p[0] + mv[0], p[1] + mv[1]]), ft: ol.ft } } }
     if (!ol && clipRgb) { // force it: Google's building box, sized to Google's roof footprint
       const P = boxOutline(res, clipRgb); res.forced = mk ? 'box' : 'box-noimage'; res.mw = rgb.w;
       ol = { px: P, ft: P.map(p => [p[0] * rgb.px * M2FT, p[1] * rgb.px * M2FT]) } }
@@ -1203,7 +1234,7 @@ $('keyf').addEventListener('submit', e => { e.preventDefault(); const v = $('key
 ['move', 'gut', 'meas'].forEach(k => $('m-' + k).onclick = () => setMode(mode === k ? '' : k));
 $('reset').onclick = () => S && resetOutline();
 ['photo', 'map'].forEach(k => $('v-' + k).onclick = () => showView(k));
-['roof', 'wall', 'gut', 'del', 'meas'].forEach(k => $('t-' + k).onclick = () => G.roof && mapTool(G.tool === k ? '' : k));
+['slide', 'roof', 'wall', 'gut', 'del', 'meas'].forEach(k => $('t-' + k).onclick = () => G.roof && mapTool(G.tool === k ? '' : k));
 ['satellite', 'roadmap'].forEach(k => $('mt-' + k).onclick = () => G.map && mapType(k));
 $('mreset').onclick = resetMap;
 const cv = $('cv'); cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
