@@ -15,7 +15,9 @@ Test: `python3 test/partial_building.py` (fakes Google, no key needed).
 
 ## Fixing the result
 
-- **Fix corners:** drag a green corner; drag a white dot on an edge to add a corner; double-tap a corner to remove it. **Reset** goes back to Google's outline.
+The roof edge isn't drawn over the house. It shows in yellow while Fix corners, Gutters on/off, Roof edge or Remove corner is on; tap the button again to hide it. Edges with no gutter stay marked in orange.
+
+- **Fix corners:** drag a yellow corner; drag a white dot on an edge to add a corner; double-tap a corner to remove it. **Reset** goes back to Google's outline.
 - **Gutters on/off:** the roofline is the gutter line, so every roof edge counts to start with. Tap an edge to take it off (orange dashed), such as a gable end; Gutter LF then leaves it out. Houses saved before Dec 22 2026 hold guessed marks, so they reopen with every edge counted unless you had ticked "Gutter edges on the outline match the house".
 - **Measure:** drag on the picture to read a distance in feet.
 
@@ -25,7 +27,7 @@ Every measurement shown, copied or saved for the Prospector is an even number: L
 
 ## Live map (Satellite + Map)
 
-Tap **Live map** after a measure. The roof outline (green) and wall outline (white) sit on a live Google map. Match the green line to the roof edge on **Satellite**, and the white line to the gray building outline on **Map** view; the white line then gives structure LF and sq ft instead of the 1.25 ft estimate. Gutters on/off, Remove corner and Measure work on the map too. Needs Maps JavaScript API enabled on the key.
+Tap **Live map** after a measure. The wall outline (white) sits on a live Google map. Tap **Roof edge** to see the roof outline (yellow) and match it to the roof on **Satellite**, and the white line to the gray building outline on **Map** view; the white line then gives structure LF and sq ft instead of the 1.25 ft estimate. Gutters on/off, Remove corner and Measure work on the map too. Needs Maps JavaScript API enabled on the key.
 
 ## Address book
 
@@ -38,7 +40,9 @@ Every measurement is saved in the browser's IndexedDB on this device (database `
 - `houses`: one record per address with Google's first numbers ("auto"), the latest numbers and outline after your fixes ("final"), up to 20 past runs, and the on-site numbers you enter (structure LF, gutter LF, attic and basement/crawl sq ft, foundation, stories, gutter edges checked). Measuring the same address again reopens your last outline. Tick "Ask Google again" to start over.
 - `net`: Google's raw answers (address lookup, building outline, Solar roof data and images), reused so a repeat measure needs no Google calls. Google's Maps Platform terms allow caching these for at most 30 days, so they are deleted after 30 days. A saved outline you never fixed is dropped after 30 days too, but its numbers are kept.
 
-Attic and basement/crawl sq ft are estimated as a share of the structure footprint. For basement/crawl you can also tap 100%, 75%, 50% or 25% of the foundation; the pick is saved with the house, and tapping it again goes back to the learned share. The share is learned from houses with on-site numbers: the same foundation and stories first, then the same foundation, then all houses. Until 3 houses have numbers, it defaults to 90%. The archive card shows the average miss for each item against your on-site numbers, with the last 10 houses compared to earlier ones. Houses whose walls you traced on the live map also feed the overhang calibration.
+Attic sq ft is Google's: the Google sq ft you typed for the house, else Google's roof size. With no Google size, or one far off the outline (another part of the building, or a neighbor too), it is the structure sq ft. It is in the copied text, where The Inspector reads it for attic prices. Test: `python3 test/attic_sqft.py`.
+
+Basement/crawl sq ft is estimated as a share of the structure footprint. For basement/crawl you can also tap 100%, 75%, 50% or 25% of the foundation; the pick is saved with the house, and tapping it again goes back to the learned share. The share is learned from houses with on-site numbers: the same foundation and stories first, then the same foundation, then all houses. Until 3 houses have numbers, it defaults to 90%. The archive card shows the average miss for each item against your on-site numbers, with the last 10 houses compared to earlier ones. Houses whose walls you traced on the live map also feed the overhang calibration.
 
 ## Structure LF matched to your on-site LF
 
@@ -46,7 +50,7 @@ The overhang calibration only learns from houses whose walls were estimated insi
 
 ## Structure sq ft matched to Google
 
-Type the house's sq ft as you measure it in Google Earth or Google Maps in **On-site numbers** (Google sq ft). Each house gives a ratio, Google sq ft ÷ Magic Measure's sq ft. Once 3 houses have one, the next house's structure sq ft is multiplied by the median ratio of your other houses (houses with the same wall source first: traced on the map, Google's building outline, or the overhang estimate). The ratio is only used when, checked house by house (each one left out in turn), it gets closer to Google than the raw number; the archive card shows the average miss before and after. The ± on structure sq ft becomes that measured miss. Attic and basement/crawl shares still use the raw sq ft. Test: `python3 test/google_sqft.py`.
+Type the house's sq ft as you measure it in Google Earth or Google Maps in **On-site numbers** (Google sq ft). Each house gives a ratio, Google sq ft ÷ Magic Measure's sq ft. Once 3 houses have one, the next house's structure sq ft is multiplied by the median ratio of your other houses (houses with the same wall source first: traced on the map, Google's building outline, or the overhang estimate). The ratio is only used when, checked house by house (each one left out in turn), it gets closer to Google than the raw number; the archive card shows the average miss before and after. The ± on structure sq ft becomes that measured miss. The basement/crawl share still uses the raw sq ft. Test: `python3 test/google_sqft.py`.
 
 "Save archive file" exports `houses` as JSON, for a backup or to send to Claude. "Load archive file" merges a file back in. Safari can clear site data after about a week without a visit, unless the page is added to the Home Screen.
 
