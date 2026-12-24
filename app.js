@@ -714,30 +714,47 @@ function notesText() {
 }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); return true } catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy') } catch (x) {} a.remove(); return ok } }
 // ---- Copy for the graph: the numbers plus the outlines in feet (north up, y down), for the Property graph to draw on its grid.
-// Only shapes leave the page, never imagery: map tiles can't be copied into another page.
+// The live map's tiles can't be copied into another page. The roof photo (Solar API image, the Photo view) can, so Copy for the graph
+// carries a small cut-out of it as MM-PHOTO, in the same feet as the outline. Copy for the notes and the archive never carry it.
 function shapeFt() {
   if (view === 'map' && G.roof) {
     const r = pathArr(G.roof), w = pathArr(G.wall); if (r.length < 3) return null;
     const lat0 = r[0].lat(), lng0 = r[0].lng(), R = 6371008.8 * M2FT, k = Math.PI / 180, c = Math.cos(lat0 * k);
     const f = p => [(p.lng() - lng0) * k * R * c, -(p.lat() - lat0) * k * R];
-    return { roof: r.map(f), wall: w.length > 2 ? w.map(f) : null };
+    return { roof: r.map(f), wall: w.length > 2 ? w.map(f) : null, at: p => { const q = px2ll(p, S.res); return f({ lat: () => q.lat, lng: () => q.lng }) } };
   }
   if (!S || S.P.length < 3) return null;
-  return { roof: S.P.map(p => [ftOf(p[0]), ftOf(p[1])]), wall: wallPx().map(p => [ftOf(p[0]), ftOf(p[1])]) };
+  return { roof: S.P.map(p => [ftOf(p[0]), ftOf(p[1])]), wall: wallPx().map(p => [ftOf(p[0]), ftOf(p[1])]), at: p => [ftOf(p[0]), ftOf(p[1])] };
 }
-function graphText() {
+const PIC_MAX = 60000, PIC_EDGE = 20; // characters a copied picture may take; ft of yard kept around the house
+// The roof photo around the house, redrawn north up in the outline's own feet so 1 ft on the graph is 1 ft in the picture. at: photo pixel -> feet
+function roofPic(sh) {
+  if (!S || !base || !sh.at || S.res.rgb.blank) return null;
+  const { w, h } = S.res.rgb, a = sh.at([0, 0]), b = sh.at([w, 0]), c = sh.at([0, h]), all = sh.roof.concat(sh.wall || []);
+  const lo = i => Math.min(...all.map(p => p[i])) - PIC_EDGE, hi = i => Math.max(...all.map(p => p[i])) + PIC_EDGE, x = lo(0), y = lo(1), W = hi(0) - x, H = hi(1) - y;
+  for (let k = Math.min(5, 640 / Math.max(W, H)), q = .8; q > .3; k *= .85, q -= .08) {
+    const cv = document.createElement('canvas'); cv.width = Math.round(W * k); cv.height = Math.round(H * k); const kx = cv.width / W, ky = cv.height / H, g = cv.getContext('2d');
+    g.fillStyle = '#16191c'; g.fillRect(0, 0, cv.width, cv.height); g.imageSmoothingQuality = 'high';
+    g.setTransform((b[0] - a[0]) / w * kx, (b[1] - a[1]) / w * ky, (c[0] - a[0]) / h * kx, (c[1] - a[1]) / h * ky, (a[0] - x) * kx, (a[1] - y) * ky); g.drawImage(base, 0, 0);
+    const src = cv.toDataURL('image/jpeg', q); if (/^data:image\/jpeg/.test(src) && src.length <= PIC_MAX) return { src, x, y, w: W, h: H };
+  }
+  return null;
+}
+function graphText(withPic) {
   const sh = shapeFt(); if (!sh) return notesText();
   const all = sh.roof.concat(sh.wall || []), cx = (Math.min(...all.map(p => p[0])) + Math.max(...all.map(p => p[0]))) / 2, cy = (Math.min(...all.map(p => p[1])) + Math.max(...all.map(p => p[1]))) / 2;
   const q = P => P && P.map(p => [Math.round((p[0] - cx) * 100) / 100, Math.round((p[1] - cy) * 100) / 100]);
   const gut = (view === 'map' && G.roof ? G.gut : S.gut) || [];
   const conf = last && last.conf ? { score: last.conf.score, tier: last.conf.tier } : null; // tier tells the graph whether to auto-fill
-  return notesText() + '\nMM-SHAPE ' + JSON.stringify({ v: 1, roof: q(sh.roof), wall: q(sh.wall), gut: sh.roof.map((_, i) => gut[i] !== false), walls: last && last.wallSet ? 'traced' : last && last.wallFP ? 'outline' : 'est', conf });
+  let pic = null; if (withPic) try { pic = roofPic(sh) } catch (e) {} // no picture is better than no numbers
+  const n2 = v => Math.round(v * 100) / 100;
+  return notesText() + (pic ? '\nMM-PHOTO ' + JSON.stringify({ v: 1, x: n2(pic.x - cx), y: n2(pic.y - cy), w: n2(pic.w), h: n2(pic.h), src: pic.src }) : '') + '\nMM-SHAPE ' + JSON.stringify({ v: 1, roof: q(sh.roof), wall: q(sh.wall), gut: sh.roof.map((_, i) => gut[i] !== false), walls: last && last.wallSet ? 'traced' : last && last.wallFP ? 'outline' : 'est', conf });
 }
 // Opened from the Property graph (#a=...&ret=1): send the numbers and outlines back to the graph window after every measure
 // or edit, so the graph fills in by itself. Only the page that opened this one receives it.
 let RET = false;
 function sendToGraph() { try { if (!RET || !window.opener || window.opener.closed || !S) return false; window.opener.postMessage({ type: 'magic-measure-shape', v: 1, text: graphText() }, '*'); return true } catch (e) { return false } }
-async function copyGraph() { confirmGutters(); status(await copyText(graphText()) ? 'Copied. In the Property graph, tap Totals, then Paste Magic Measure numbers.' : 'Copy was blocked.') }
+async function copyGraph() { confirmGutters(); const t = graphText(true); status(await copyText(t) ? 'Copied' + (t.includes('MM-PHOTO ') ? ' with the roof picture' : '') + '. In the Property graph, tap Totals, then Paste Magic Measure numbers.' : 'Copy was blocked.') }
 async function copyNotes() { confirmGutters(); status(await copyText(notesText()) ? 'Copied. Paste or type these into Notes Builder.' : 'Copy was blocked.') }
 async function copyPic() { const m = mode, keep = meas; mode = 'pic'; draw(); try { const b = await new Promise(r => $('cv').toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); status('Picture copied.') } catch (e) { status('This browser blocked copying the picture. Take a screenshot instead.', true) } mode = m; meas = keep; draw() }
 
@@ -902,7 +919,7 @@ function boxOutline(res, clipPx) { // clipPx: building box in rgb pixels [x0,y0,
   if (ga && bw * bh > ga) { const k = Math.sqrt(ga / (bw * bh)), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; x0 = cx + (x0 - cx) * k; x1 = cx + (x1 - cx) * k; y0 = cy + (y0 - cy) * k; y1 = cy + (y1 - cy) * k }
   return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 }
-function blankImage(res, radius) { const px = 0.1, n = Math.round(radius * 2 / px), v = new Uint8Array(n * n).fill(40); return { w: n, h: n, bands: [v, v, v], px, geo: null } }
+function blankImage(res, radius) { const px = 0.1, n = Math.round(radius * 2 / px), v = new Uint8Array(n * n).fill(40); return { w: n, h: n, bands: [v, v, v], px, geo: null, blank: true } }
 // ---- error estimate: each known weakness adds to a ± band (root-sum-square); your saved test houses calibrate it
 function errorBand(res, m) {
   const why = [], add = (pct, t) => { if (pct > 0) why.push([pct, t]) };

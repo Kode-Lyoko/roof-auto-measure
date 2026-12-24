@@ -72,6 +72,12 @@ The score is shown on the results card, written as a `Confidence:` line in "Copy
 
 Tests: `node test/confidence.test.js`
 
+## Picture for the Property graph
+
+"Copy for the graph" also carries an `MM-PHOTO` line: a small JPEG (60,000 characters at most) cut from the roof photo around the house, north up, in the same feet as `MM-SHAPE`, so the graph can put it under the roofline to scale. It comes from the Solar API roof image, not the live map, whose tiles can't be copied. If there is no roof image, the line is left out. "Copy for the notes" never has it.
+
+Test: `python3 test/graph_picture.py`
+
 ## Pre-estimate all (batch quick measure for the Prospector)
 
 In the Prospector, **Sell › Pre-estimates › Pre-estimate all** opens this page with every account address inside the link (`#pre=…&p=1/3&id=…`). The list is deflated and base64url, split into parts of at most ~30,000 characters because Safari refuses very long addresses; tap each part in the Prospector and the parts wait on this device until all are in. The part after `#` never leaves the browser, and it is wiped from the address bar as soon as it is read.
