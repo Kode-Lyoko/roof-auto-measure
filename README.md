@@ -27,7 +27,11 @@ Every measurement shown, copied or saved for the Prospector is an even number: L
 
 ## Live map (Satellite + Map)
 
-Tap **Live map** after a measure. The wall outline (white) sits on a live Google map. Tap **Roof edge** to see the roof outline (yellow) and match it to the roof on **Satellite**, and the white line to the gray building outline on **Map** view; the white line then gives structure LF and sq ft instead of the 1.25 ft estimate. Gutters on/off, Remove corner and Measure work on the map too. Needs Maps JavaScript API enabled on the key.
+Tap **Live map** after a measure. The wall outline (white) sits on a live Google map. Tap **Roof edge** to see the roof outline (yellow) and match it to the roof on **Satellite**, and the white line to the gray building outline on **Map** view; the white line then gives structure LF and sq ft instead of the 1.25 ft estimate. Gutters on/off, Remove corner and Measure work on the map too.
+
+Google draws building outlines from its map, not from the photo, so they can sit a few feet off the roof on Satellite. After a full measure the outline is slid (never resized, 10 ft at most) to where its sides meet the roof edges in Google's roof image, if it clearly fits better there. In the middle of a row of attached houses there is no edge along the row to go by, and the live satellite picture can still differ a little from the roof image: tap **Move outline** and drag the whole outline onto the roof. The sizes stay the same. Test: `python3 test/line_up.py`.
+
+The live map needs Maps JavaScript API enabled on the key.
 
 ## Address book
 
