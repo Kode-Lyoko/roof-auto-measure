@@ -9,6 +9,7 @@ exec(SRC[:SRC.index('with sync_playwright')])
 A, B = "on=q.roofs.some(P=>inP(X,Y,P));", "q.k==='dsm'?(on?106:100)"; assert A in TIFF and B in TIFF
 TIFF = TIFF.replace(A, "tree=q.roofs.some(P=>P.tree&&inP(X,Y,P.tree)),rag=(q.roofs.find(P=>P.ragged)||{ragged:0}).ragged,j=(a,b)=>{const t=Math.sin(Math.floor(X*2)*a+Math.floor(Y*2)*b)*43758.5;return(t-Math.floor(t)-.5)*rag},on=!tree&&q.roofs.some(P=>P.length&&inP(X+j(13,78.2),Y+j(39.3,11.1),P)),up=(q.roofs.find(P=>P.slope)||{slope:[0,0]}).slope;if(q.k==='dsm'&&q.roofs.some(P=>P.nodsm))throw Error('no height map');")
 TIFF = TIFF.replace(B, "q.k==='dsm'?(on?106:(tree?104:100)+up[0]*X+up[1]*Y)")
+for old, new in (("n=Math.round(q.r*20)", "co=q.k==='dsm'&&q.roofs.some(P=>P.coarse)?2:1,n=Math.round(q.r*20/co)"), ("(x+.5-n/2)/10", "(x+.5-n/2)/10*co"), ("(y+.5-n/2)/10", "(y+.5-n/2)/10*co"), ("[.1,-.1]", "[.1*co,-.1*co]")): assert old in TIFF; TIFF = TIFF.replace(old, new)  # a height map in larger squares
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else ''
 rect = lambda x0, y0, x1, y1: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 def place(P, d, mid): return [(x / FT, y / FT) for x, y in turn([(x - mid[0], y - mid[1]) for x, y in P], d)]  # feet on the house -> metres around the pin
@@ -45,6 +46,12 @@ with sync_playwright() as p:
     for name, F in (('wrong', WRONG), ('right', RIGHT)): r = go(case(F, [ROOF, {'ragged': .8}], 21)).evaluate(LOOK); check(name + ' outline, ragged roof image: straight sides, no extra feet', r['off'] == (name == 'wrong') and near(r['roof'], ROOF_LF, 3) and near(r['sf'], ROOF_SF, 4) and r['sides'] <= 6, r)
     SLANT = [(0, 0), (33.6, 19), (33.6, 53.2), (0, 53.2)]; r = go(case([(1.25, 2.14), (32.35, 19.73), (32.35, 51.95), (1.25, 51.95)], [SLANT, {'ragged': .8}], 21)).evaluate(LOOK); check('roof with a slanted side: measured along the slant, not in steps', not r['off'] and near(r['roof'], per(SLANT), 3), r)
     r = go(case(RIGHT, [ROOF, {'nodsm': 1}], 21)).evaluate(LOOK); check('no height map: measured as before', not r['off'] and not r['miss'] and r['fp'] and near(r['wall'], WALL, .5) and near(r['roof'], ROOF_LF, 2), r)
+    # no usable height map (missing, or Google's yard level makes no sense): the roof image alone still has to overrule a wrong outline (the first real house, Dec 26)
+    r = go(case(WRONG, [ROOF, {'nodsm': 1}], 21)).evaluate(LOOK); check('no height map, wrong outline: the roof in the photo', r['off'] and near(r['roof'], ROOF_LF, 2) and near(r['sf'], ROOF_SF, 2) and near(r['wall'], WALL, 2) and r['score'] <= 60 and "building outline doesn't match the roof" in r['text'] and 'of it is not roof' in r['text'] and 'a tree may hide some of it' in r['text'], r)
+    r = go(case(RIGHT, [ROOF, {'nodsm': 1}, {'tree': [(-9, 26), (18, 26), (18, 62), (-9, 62)]}], 21)).evaluate(LOOK); check('no height map, right outline, tree over a fourth of the roof: kept, but not without a site check', not r['off'] and r['fp'] and near(r['roof'], ROOF_LF, 2) and r['tier'] == 'check' and "can't be seen in the photo" in r['text'], r)
+    r = go(case(RIGHT, [ROOF, {'nodsm': 1}, rect(33.4, 3, 70, 50)], 21)).evaluate(LOOK); check('no height map, attached neighbor: no strip of their roof', not r['off'] and r['fp'] and near(r['roof'], ROOF_LF, 3), r)
+    r = go(case(WRONG, [ROOF, BUSH, {'coarse': 1}], 21)).evaluate(LOOK); check('height map in another size than the roof image: still used', r['off'] and 'open ground' in r['text'] and near(r['roof'], ROOF_LF, 2), r)
+    check('every result says which version measured it', 'Version ' in r['text'], r['text'][:200])
     r = go(case(RIGHT, [rect(80, 0, 113, 53)], 21)).evaluate(LOOK); check('no roof where the outline is: measure by hand', r['miss'] and r['tier'] == 'manual' and r['score'] <= 40 and "doesn't match what the photo shows" in r['status'], r)
     r = go(case(rect(1.25, 1.25, 79, 51.95), [ROOF, rect(46, 0, 80, 53.2)], 21, mid=(40, 27))).evaluate(LOOK); check('one outline over two houses: measure by hand', r['miss'] and r['tier'] == 'manual', r)
     # on-site LF from other houses can't talk the score up, and only an outline you worked on comes back from the archive
@@ -57,6 +64,9 @@ with sync_playwright() as p:
         page.evaluate("document.getElementById('go').click()"); page.wait_for_function("!document.getElementById('go').disabled", timeout=60000); return page.evaluate(LOOK)
     r = reopen(); check('score with on-site LF matching on: still a site check', r['off'] and r['k'] == 1 and r['tier'] != 'auto', r); check('old outline nobody changed: measured again', not r['restored'] and near(r['roof'], ROOF_LF, 2), r)
     r = reopen(gut=[False] + [True] * 7); check('... also when only a gutter was tapped off on it', not r['restored'] and near(r['roof'], ROOF_LF, 2), r)
+    r = reopen(wallSet=True); check('... also when a wall corner was only touched: the walls are still from the wrong outline', not r['restored'] and near(r['roof'], ROOF_LF, 2) and near(r['wall'], WALL, 2), r)
+    c2 = case([(1, 1), (32, 1), (32, 52), (1, 52)], [], 21)['foot']['destinations'][0]['primary']['displayPolygon']['coordinates'][0][:-1]
+    r = reopen(wallSet=True, wall=[[y, x] for x, y in c2]); check('... walls you did trace come back, with the roof in the photo', r['restored'] and near(r['wall'], 164, 1) and near(r['roof'], ROOF_LF, 2), r)
     r = reopen(edited=True); check('outline you fixed by hand: comes back', r['restored'] and near(r['roof'], per(WRONG), 1), r)
     b.close()
 print('page errors:', errs); raise SystemExit(0 if ok_all and not errs else 1)

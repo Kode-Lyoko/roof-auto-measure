@@ -96,6 +96,10 @@ async function archiveSave() {
 // re-open a house from the archive: your last outline goes back on the photo and the live map
 function restoreShape(rec, res) {
   let s = rec && rec.shape; if (!s || !s.roof || s.roof.length < 3) return false; const own = s.gutAll || (rec.actual && rec.actual.gutOK); // older saves hold guessed marks: only trust the ones checked on site
+  if (res.fpOff && !s.edited) { // the roof edge was never fixed by hand, so it came from the wrong outline: keep only walls that were really traced
+    const A = (s.wall || []).map(([lat, lng]) => ll2px({ lat, lng }, res)), like = f => Math.abs(f(A) / f(res.fp) - 1) < .02;
+    if (!s.wallSet || A.length < 3 || like(area) && like(perim)) return false;
+    s = Object.assign({}, s, { roof: S.P.map(p => { const q = px2ll(p, res); return [q.lat, q.lng] }), gut: null }) }
   if (!s.edited && !s.wallSet && (res.fpOff || !s.moved && !(own && s.gut && s.gut.includes(false)))) return false; // you never fixed its shape: measure again, so a mistake in Google's outline isn't kept
   if (res.slide && !s.lined && !s.edited && !s.wallSet) { // saved before outlines were lined up with the photo, and never fixed by hand
     const mv = a => a && a.map(([lat, lng]) => { const p = ll2px({ lat, lng }, res), q = px2ll([p[0] + res.slide[0], p[1] + res.slide[1]], res); return [q.lat, q.lng] }); s = Object.assign({}, s, { wall: mv(s.wall), roof: res.kind === 'footprint' ? mv(s.roof) : s.roof }) }
@@ -428,7 +432,7 @@ const OFFBY = 6, SLACK = 1.2, REACH = 5; // % of the outline that may be wrong; 
 function turned({ mask, dsm, w, h, px, fp }, th) {
   const c = Math.cos(th), s = Math.sin(th), U = fp.map(p => p[0] * c + p[1] * s), V = fp.map(p => p[1] * c - p[0] * s), pad = 12 / px, u0 = Math.min(...U) - pad, v0 = Math.min(...V) - pad;
   const W = Math.ceil(Math.max(...U) + pad - u0), H = Math.ceil(Math.max(...V) + pad - v0), m = new Uint8Array(W * H), d = new Float32Array(W * H).fill(-9999);
-  for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) { const u = u0 + X + .5, v = v0 + Y + .5, x = Math.floor(u * c - v * s), y = Math.floor(u * s + v * c); if (x >= 0 && y >= 0 && x < w && y < h) { m[Y * W + X] = mask[y * w + x] ? 1 : 0; d[Y * W + X] = dsm[y * w + x] } }
+  for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) { const u = u0 + X + .5, v = v0 + Y + .5, x = Math.floor(u * c - v * s), y = Math.floor(u * s + v * c); if (x >= 0 && y >= 0 && x < w && y < h) { m[Y * W + X] = mask[y * w + x] ? 1 : 0; d[Y * W + X] = dsm ? dsm[y * w + x] : -9999 } }
   return { m, d, W, H, fp: U.map((u, i) => [u - u0, V[i] - v0]), back: P => P.map(([X, Y]) => [(X + u0) * c - (Y + v0) * s, (X + u0) * s + (Y + v0) * c]) };
 }
 // Yard level next to a spot: the low end of the open ground within 7 m, so the high side of a sloped lot doesn't pass for a roof.
@@ -442,10 +446,10 @@ function yardLevel(mask, dsm, w, h, px, g) {
     return memo[k] = v.length > 9 ? v.sort((a, b) => a - b)[Math.floor(v.length / 10)] : g };
 }
 // -> own: this house's roof in the photo, up: raised spots of the outline that aren't seen as roof (both turned), and ground, past, on, more: % of the
-// outline that is ground, that the roof goes on past it, that is this roof, and that is another roof. null = the height map can't tell.
+// outline that is ground, that the roof goes on past it, that is this roof, and that is another roof.
 function seenRoof(o, th) {
   const px = o.px, R = m => Math.round(m / px), t = turned(o, th == null ? heading(o.fp) : th), { m, d, W, H, fp } = t, n = W * H, xs = fp.map(p => p[0]), ys = fp.map(p => p[1]);
-  const box = r => [Math.min(...xs) - r / px, Math.min(...ys) - r / px, Math.max(...xs) + r / px, Math.max(...ys) + r / px], hm = refineByHeight(m, d, W, H, box(0), px); if (hm.ground == null) return null;
+  const box = r => [Math.min(...xs) - r / px, Math.min(...ys) - r / px, Math.max(...xs) + r / px, Math.max(...ys) + r / px], hm = refineByHeight(m, d, W, H, box(0), px), blind = hm.ground == null; // blind: no height map to go by, only the roof image
   const near = new Uint8Array(n); let all = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (inPoly([x + .5, y + .5], fp)) { near[y * W + x] = 1; all++ }
   const zone = grow(near, W, H, R(REACH), false), tol = grow(near, W, H, R(SLACK), false), done = new Uint8Array(n), away = new Uint8Array(n), fills = a => a.reduce((t, v, i) => t + (v && near[i] ? 1 : 0), 0); let any = false, own = new Uint8Array(n);
   for (let left = hm.mask.map((v, i) => v && zone[i] ? 1 : 0), half = fills(left) / 2, best = 0, k = 0; k < 4 && best <= half; k++) { const b = blob(left, W, H, box(REACH), R(.4)); if (!b) break; if (fills(b.m) > best) { best = fills(b.m); own = b.m } left = left.map((v, i) => v && !b.m[i] ? 1 : 0) } // the piece that fills most of the outline
@@ -453,11 +457,13 @@ function seenRoof(o, th) {
     while (st.length) { const i = st.pop(); piece.push(i); for (const j of [i - 1, i + 1, i - W, i + W]) if (hm.mask[j] && !zone[j]) on = true; else if (own[j] && !tol[j] && !done[j]) { done[j] = 1; st.push(j) } }
     if (on) { any = true; piece.forEach(i => { away[i] = 1 }) } }
   const eave = grow(near, W, H, R(OVER / M2FT), false); if (any) { const cut = grow(away, W, H, R(SLACK) + 2, false); for (let i = 0; i < n; i++) if (cut[i] && !eave[i]) own[i] = 0 } // a neighbor's roof: on that side stop at the outline plus the overhang
-  const level = yardLevel(m, d, W, H, px, hm.ground), low = new Uint8Array(n), up = new Uint8Array(n), more = new Uint8Array(n); let dropped = 0, on = 0, past = 0, size = 0;
+  let bx0 = W, bx1 = -1, by0 = H, by1 = -1; if (blind) own.forEach((v, i) => { if (v) { const x = i % W, y = Math.floor(i / W); bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y) } });
+  const inside = i => { const x = i % W, y = Math.floor(i / W); return x >= bx0 && x <= bx1 && y >= by0 && y <= by1 }; // blind: a gap within the roof's own rectangle may be a tree, so the outline stands there; past it there is no sign of a roof
+  const level = blind ? null : yardLevel(m, d, W, H, px, hm.ground), low = new Uint8Array(n), up = new Uint8Array(n), more = new Uint8Array(n); let dropped = 0, on = 0, past = 0, size = 0;
   for (let i = 0; i < n; i++) { if (tol[i] && m[i] && !hm.mask[i]) dropped++;
-    if (own[i]) { size++; if (near[i]) on++; else if (!tol[i]) past++ } else if (near[i] && hm.mask[i]) more[i] = 1; else if (eave[i]) { if (d[i] > -500 && d[i] - level(i % W, Math.floor(i / W)) < 2) low[i] = near[i]; else up[i] = 1 } }
+    if (own[i]) { size++; if (near[i]) on++; else if (!tol[i]) past++ } else if (near[i] && hm.mask[i]) more[i] = 1; else if (eave[i]) { if (blind ? !inside(i) : d[i] > -500 && d[i] - level(i % W, Math.floor(i / W)) < 2) low[i] = near[i]; else up[i] = 1 } }
   const thick = (a, by = a) => { const q = grow(grow(a.map((v, i) => v || by[i] ? 1 : 0), W, H, R(.5), true), W, H, R(.5), false); return a.map((v, i) => v && q[i] ? 1 : 0) }, pc = v => v / (all || 1) * 100, sum = a => thick(a).reduce((t, v) => t + v, 0); // slivers under about 3 ft wide don't count
-  return { own, up: thick(up, own), W, H, back: t.back, box: box(REACH), dropped, size: size * px * px, ground: pc(sum(low)), past: pc(past), on: pc(on), more: pc(sum(more)) };
+  return { own, blind, up: thick(up, own), W, H, back: t.back, box: box(REACH), dropped, size: size * px * px, ground: pc(sum(low)), past: pc(past), on: pc(on), more: pc(sum(more)) };
 }
 // The way the roof itself lies, when that boxes it clearly tighter than the outline's direction does. Radians to add.
 function ownTurn({ own, W }) {
@@ -487,24 +493,17 @@ function chooseOutline(o) {
   const cut = (c, m) => { const hm = dsm ? refineByHeight(m, dsm, w, h, c, px) : { mask: m, dropped: 0 }; return { hm, ol: outline(hm.mask, w, h, px, detail, c) } };
   const pack = (r, kind, more) => Object.assign({ ol: r.ol, kind, heightChecked: r.hm.ground != null, dropped: r.hm.dropped }, more);
   if (fp) {
-    const xs = fp.map(p => p[0]), ys = fp.map(p => p[1]), pad = 1.5 / px, fa = m2(fp), part = a => !!(ref && a > ref * 1.5), solarPartial = part(fa), ring = P => ({ px: P, ft: P.map(p => [p[0] * px * M2FT, p[1] * px * M2FT]) });
-    let s = mask && dsm ? seenRoof(o) : null; const off = !!s && s.ground + s.past > OFFBY;
+    const fa = m2(fp), part = a => !!(ref && a > ref * 1.5), solarPartial = part(fa), ring = P => ({ px: P, ft: P.map(p => [p[0] * px * M2FT, p[1] * px * M2FT]) });
+    let s = mask ? seenRoof(o) : null; const off = !!s && s.ground + s.past > OFFBY;
     if (off && s.on >= 40 && s.more < 10 && s.size >= 45) { // the outline is wrong here: the roof in the photo is the house. Where a tree hides it, only its own rectangle is filled in
       const a = ownTurn(s); if (a) s = seenRoof(o, heading(fp) + a) || s;
       const { own, up, W } = s; let x0 = 1e9, x1 = 0, y0 = 1e9, y1 = 0; own.forEach((v, i) => { if (v) { const x = i % W, y = Math.floor(i / W); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y } });
       const P = plainEdge(own.map((v, i) => v || up[i] && i % W >= x0 && i % W <= x1 && i >= y0 * W && i < (y1 + 1) * W ? 1 : 0), W, s.H, px, detail, s.box, slanted(fp, px));
-      if (P) return { ol: ring(s.back(P)), kind: 'trace', heightChecked: true, dropped: s.dropped, solarPartial: part(m2(P)), fpOff: { ground: s.ground / 100 * fa, past: s.past / 100 * fa } };
+      if (P) return { ol: ring(s.back(P)), kind: 'trace', heightChecked: !s.blind, dropped: s.dropped, solarPartial: part(m2(P)), fpOff: { blind: s.blind, ground: s.ground / 100 * fa, past: s.past / 100 * fa } };
     }
-    if (s && !off && s.on >= 80) { const P = plainEdge(s.own.map((v, i) => v || s.up[i] ? 1 : 0), s.W, s.H, px, detail, s.box, slanted(fp, px)); if (P) return { ol: ring(s.back(P)), kind: 'trace', heightChecked: true, dropped: s.dropped, solarPartial } }
-    if (mask && !s) { // no height map to go by: trace the roof, but only over this building plus room for overhangs
-      const c = [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad], near = new Uint8Array(w * h); let n = 0, hit = 0;
-      for (let y = Math.max(0, Math.floor(c[1])); y <= Math.min(h - 1, c[3]); y++) for (let x = Math.max(0, Math.floor(c[0])); x <= Math.min(w - 1, c[2]); x++) if (inPoly([x + .5, y + .5], fp)) near[y * w + x] = 1;
-      const zone = grow(near, w, h, Math.round(pad), false), only = mask.map((v, i) => v && zone[i] ? 1 : 0), r = cut(c, only);
-      if (r.ol) { const P = r.ol.px; for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x += 3) if (near[y * w + x]) { n++; if (inPoly([x + .5, y + .5], P)) hit++ }
-        const k = m2(P) / fa; if (hit >= n * 0.8 && k < 1.5) return pack(r, 'trace', { solarPartial }) }
-    }
+    if (s && !off && s.on >= 80) { const P = plainEdge(s.own.map((v, i) => v || s.up[i] ? 1 : 0), s.W, s.H, px, detail, s.box, slanted(fp, px)); if (P) return { ol: ring(s.back(P)), kind: 'trace', heightChecked: !s.blind, dropped: s.dropped, solarPartial } }
     const P = inset(fp, -OVER / M2FT / px); // the roof trace missed part of the house: footprint plus the overhang
-    return { ol: ring(P), kind: 'footprint', heightChecked: !!s, dropped: 0, solarPartial, fpMiss: off };
+    return { ol: ring(P), kind: 'footprint', heightChecked: !!s && !s.blind, dropped: 0, solarPartial, fpMiss: off, fpUnseen: !!s && !off };
   }
   if (!mask) return { ol: null, small: !!ref && ref < SMALL };
   const a = cut(clip, mask); if (!clip) return pack(a, 'trace');
@@ -659,7 +658,7 @@ function report0() {
     (res.small && !m.edited ? '<p class="warn">Don\'t use this number yet: Google only outlined a small piece of this building. On the Live map, tap Roof edge and drag the yellow line around the whole house.</p>' :
       res.forced ? '<p class="warn">Forced estimate: the roof couldn\'t be traced, so this uses Google\'s building box. Fix it on the Live map to narrow the error.</p>' : '') +
     (res.cutoff && !res.small && !m.edited ? '<p class="warn">The roof keeps going past Google\'s box for this building. On the Live map, tap Roof edge and check that the yellow line covers the whole house (or that a neighbor isn\'t attached).</p>' : '') +
-    '<p class="' + (CF.tier === 'manual' ? 'warn' : 'hint') + '"><b>Confidence ' + CF.score + '/100: ' + TIER[CF.tier] + '.</b> ' + (CF.tier === 'auto' ? 'These numbers can fill the graph and notes without a site check.' : CF.tier === 'check' ? 'Check one wall on site before you quote.' : 'Don\'t quote these numbers. Measure on site.') + (CF.why.length ? ' Reasons: ' + esc(CF.why.join('; ')) + '.' : '') + '</p>' +
+    '<p class="' + (CF.tier === 'manual' ? 'warn' : 'hint') + '"><b>Confidence ' + CF.score + '/100: ' + TIER[CF.tier] + '.</b> ' + (CF.tier === 'auto' ? 'These numbers can fill the graph and notes without a site check.' : CF.tier === 'check' ? 'Check one wall on site before you quote.' : 'Don\'t quote these numbers. Measure on site.') + (CF.why.length ? ' Reasons: ' + esc(CF.why.join('; ')) + '.' : '') + ' (Version ' + VER + ')</p>' +
     '<div class="kpis"><div><b>' + nE(gutLF) + '</b><small>Gutter LF ±' + Math.round(E.gut) + '%' + (noGut ? ', ' + noGut + ' edge' + (noGut > 1 ? 's' : '') + ' without' : '') + '</small></div><div><b>' + nE(wallLFg) + '</b><small>Structure LF ±' + Math.round(E.lf) + '%' + (lfc.k !== 1 ? ', matched to your LF' : '') + '</small></div><div><b>' + nE(wallSFg) + '</b><small>Structure sq ft ±' + Math.round(E.sf) + '%' + (sfc.k !== 1 ? ', matched to Google' : '') + '</small></div></div>' +
     '<p class="hint">Likely range: gutters ' + rng(gutLF, E.gut) + ' LF, structure ' + rng(wallLFg, E.lf) + ' LF, ' + rng(wallSFg, E.sf) + ' sq ft.' + (lfc.k !== 1 ? ' Structure LF is Google\'s building outline (' + nE(wallLF) + ' LF) × ' + lfc.k.toFixed(3) + ', learned from your on-site LF on ' + lfc.n + ' houses.' : '') + (sfc.k !== 1 ? ' Sq ft is the outline\'s ' + nE(wallSF) + ' × ' + sfc.k.toFixed(3) + ', learned from Google sq ft on ' + esc(sfc.why) + '.' : '') + '</p>' +
     '<table><tbody>' +
@@ -675,7 +674,7 @@ function report0() {
     (sides.length ? '<tr><td>Sides, roof edge</td><td>' + sides.filter(s => s >= 1).map(fmtL).join(', ') + '</td></tr>' : '') +
     (groundSF && roofSF > groundSF * 1.3 ? '<tr><td colspan="2" class="warn">This outline is much bigger than Google\'s own roof size (' + nE(roofSF) + ' vs ' + nE(groundSF) + ' sq ft). It may include a neighbor\'s roof. Fix corners or check it on the Live map.</td></tr>' : '') +
     '<tr><td>How sure</td><td>' + esc(E.why.map(w => w[1] + ' (±' + Math.round(w[0]) + '%)').join('; ') + (m.wallSet ? '' : m.wallFP ? '; structure is Google\'s building outline' : '; structure uses a ' + OVER + ' ft overhang guess')) + '</td></tr>' +
-    '<tr><td>Building outline</td><td>' + (res.fp ? 'Found, ' + nE(area(res.fp) * S.f * S.f) + ' sq ft' + (res.fpOff ? '. Not used: in the photo, ' + [[res.fpOff.ground, ' of it is open ground'], [res.fpOff.past, ' of roof is left out']].filter(x => x[0] >= 1).map(x => nE(x[0] * M2SQFT) + ' sq ft' + x[1]).join(' and ') : res.slide ? ', moved ' + Math.max(1, Math.round(Math.hypot(...res.slide) * S.f)) + ' ft to line up with the roof photo' : '') + (part ? '. Solar data only covered part of the house, so it wasn\'t used for size' : '') : esc('Not available' + (res.fpWhy ? ': ' + res.fpWhy : ' for this address'))) + '</td></tr>' +
+    '<tr><td>Building outline</td><td>' + (res.fp ? 'Found, ' + nE(area(res.fp) * S.f * S.f) + ' sq ft' + (res.fpOff ? '. Not used: in the photo, ' + [[res.fpOff.ground, res.fpOff.blind ? ' of it is not roof' : ' of it is open ground'], [res.fpOff.past, ' of roof is left out']].filter(x => x[0] >= 1).map(x => nE(x[0] * M2SQFT) + ' sq ft' + x[1]).join(' and ') : res.slide ? ', moved ' + Math.max(1, Math.round(Math.hypot(...res.slide) * S.f)) + ' ft to line up with the roof photo' : '') + (part ? '. Solar data only covered part of the house, so it wasn\'t used for size' : '') : esc('Not available' + (res.fpWhy ? ': ' + res.fpWhy : ' for this address'))) + '</td></tr>' +
     '<tr><td>Shadows</td><td>' + (res.heightChecked ? 'Checked with Google\'s height map' + (res.shadowFt2 >= 5 ? ': ' + nE(res.shadowFt2) + ' sq ft at ground level left out' : '') : 'No height map for this spot; check edges by eye') + '</td></tr>' +
     '<tr><td>Imagery</td><td>' + esc([d, last.q ? last.q.toLowerCase() + ' quality' : ''].filter(Boolean).join(', ')) + '</td></tr>' +
     '<tr><td>Outline</td><td>' + (m.src === 'map' ? 'Live map: walls ' + (m.wallSet ? 'traced on Map view' : m.wallFP ? 'from Google\'s building outline' : 'estimated ' + OVER + ' ft in') : (edited ? 'Fixed by hand on photo' : res.kind === 'footprint' ? 'Google\'s building outline plus ' + OVER + ' ft overhang' : 'As Google traced it')) + '</td></tr>' +
@@ -1045,7 +1044,8 @@ function confidence(res, m, E) {
   if (res.forced && !m.edited) limit(40, 'roof not traced, used Google\'s building box');
   if (res.cutoff && !res.small && !m.edited) limit(55, 'roof runs past Google\'s building box');
   if (res.fpMiss && !m.edited && !m.wallSet) limit(40, 'Google\'s building outline doesn\'t match what the photo shows');
-  if (res.fpOff && !m.edited) limit(70, 'Google\'s building outline doesn\'t match the roof, so the roof in the photo was measured');
+  if (res.fpOff && !m.edited) limit(70, 'Google\'s building outline doesn\'t match the roof, so the roof in the photo was measured' + (res.fpOff.blind ? ' (no height map here, so a tree may hide some of it)' : ''));
+  if (res.fpUnseen && !m.edited && !m.wallSet) limit(70, 'part of the roof can\'t be seen in the photo, so Google\'s building outline was used');
   if (!m.wallSet && !m.wallFP) {
     if (CAL) limit(85, 'walls estimated, calibrated on ' + CAL.n + ' of your houses');
     else limit(60, 'walls estimated, not calibrated yet');
@@ -1123,6 +1123,10 @@ function suggest() { // type-ahead: matches street, town, zip or customer name; 
   dl.innerHTML = out.map(([a, n]) => '<option value="' + esc(a) + '">' + esc(n) + '</option>').join('');
 }
 
+// The height map as the same squares as the roof image, in case Google sends the two in different sizes (they cover the same ground).
+const fit = (t, to) => { const a = t.bands[0]; if (t.w === to.w && t.h === to.h) return a; const out = new Float32Array(to.w * to.h); for (let y = 0; y < to.h; y++) for (let x = 0; x < to.w; x++) out[y * to.w + x] = a[Math.floor((y + .5) * t.h / to.h) * t.w + Math.floor((x + .5) * t.w / to.w)]; return out };
+// Shown with every result, so a screenshot tells which version measured. Change it together with ?v= in index.html, which makes phones load the new file.
+const VER = '12/26 B';
 let busy = false;
 async function run(e) {
   e && e.preventDefault(); if (busy) return; const addr = $('addr').value.trim().split(' — ')[0]; if (!addr) return;
@@ -1151,10 +1155,10 @@ async function run(e) {
     if (bb && bb.sw && bb.ne) { const a = ll2px({ lat: bb.sw.latitude, lng: bb.sw.longitude }, res), b2 = ll2px({ lat: bb.ne.latitude, lng: bb.ne.longitude }, res);
       clipRgb = [Math.min(a[0], b2[0]), Math.min(a[1], b2[1]), Math.max(a[0], b2[0]), Math.max(a[1], b2[1])];
       if (mk) { const k = mk.w / rgb.w, mg = 1 / mk.px; clip = [clipRgb[0] * k - mg, clipRgb[1] * k - mg, clipRgb[2] * k + mg, clipRgb[3] * k + mg] } }
-    const k = res.mw / rgb.w, o = { mask: mk && mk.bands[0], dsm: mk && dsm && dsm.w === mk.w && dsm.h === mk.h ? dsm.bands[0] : null, w: mk ? mk.w : rgb.w, h: mk ? mk.h : rgb.h, px: mk ? mk.px : rgb.px,
+    const k = res.mw / rgb.w, o = { mask: mk && mk.bands[0], dsm: mk && dsm ? fit(dsm, mk) : null, w: mk ? mk.w : rgb.w, h: mk ? mk.h : rgb.h, px: mk ? mk.px : rgb.px,
       detail: $('detail').value, clip: clip || clipRgb, fp: res.fp ? res.fp.map(p => [p[0] * k, p[1] * k]) : null, ga: ((bi.solarPotential || {}).wholeRoofStats || {}).groundAreaMeters2 };
     const mv = alignShift(o); if (mv) { res.slide = [mv[0] / k, mv[1] / k]; res.fp = res.fp.map(p => [p[0] + res.slide[0], p[1] + res.slide[1]]); o.fp = o.fp.map(p => [p[0] + mv[0], p[1] + mv[1]]) } // line it up first, then see if it's right
-    const pick = chooseOutline(o); let ol = pick.ol; ['kind', 'small', 'cutoff', 'solarPartial', 'heightChecked', 'fpOff', 'fpMiss'].forEach(n => res[n] = pick[n]); res.shadowFt2 = mk ? (pick.dropped || 0) * mk.px * mk.px * M2SQFT : 0;
+    const pick = chooseOutline(o); let ol = pick.ol; ['kind', 'small', 'cutoff', 'solarPartial', 'heightChecked', 'fpOff', 'fpMiss', 'fpUnseen'].forEach(n => res[n] = pick[n]); res.shadowFt2 = mk ? (pick.dropped || 0) * mk.px * mk.px * M2SQFT : 0;
     if (!ol && clipRgb) { // force it: Google's building box, sized to Google's roof footprint
       const P = boxOutline(res, clipRgb); res.forced = mk ? 'box' : 'box-noimage'; res.mw = rgb.w;
       ol = { px: P, ft: P.map(p => [p[0] * rgb.px * M2FT, p[1] * rgb.px * M2FT]) } }
