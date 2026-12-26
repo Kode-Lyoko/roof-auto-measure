@@ -4,7 +4,7 @@ Type an address and get the roof edge (gutter line) in linear feet, the estimate
 
 - The Google API key is typed into the page and saved only in that browser (localStorage). It is never in this repo.
 - Restrict the key in Google Cloud to: Geocoding API, Solar API and Maps JavaScript API (for the live map), and to the website address this page is served from.
-- Structure comes from Google's building outline when there is one, otherwise it's estimated 1.25 ft inside the roof edge; verify one wall on site.
+- Structure is estimated 1.25 ft inside the roof edge; verify one wall on site. The walls follow the roof on Satellite, never Google's map outline. That outline only says which building it is and checks the size. A pre-estimate has no photo, so there it still gives the walls.
 - `vendor/geotiff-2.1.3.js` is geotiff.js (MIT, see `vendor/geotiff-LICENSE`).
 
 ## Which outline counts as the house
@@ -38,7 +38,7 @@ Every measurement shown, copied or saved for the Prospector is an even number: L
 
 ## Live map (Satellite + Map)
 
-Tap **Live map** after a measure. The wall outline (white) sits on a live Google map. Tap **Roof edge** to see the roof outline (yellow) and match it to the roof on **Satellite**, and the white line to the gray building outline on **Map** view (where that outline doesn't match the roof, the page says to go by the roof); the white line then gives structure LF and sq ft instead of the 1.25 ft estimate. Gutters on/off, Remove corner and Measure work on the map too.
+Tap **Live map** after a measure. The wall outline (white) sits on a live Google map. Tap **Roof edge** to see the roof outline (yellow) and match it to the roof on **Satellite**. The white line follows the roof edge as you drag it. To set the walls yourself, tap **Walls** and drag the white corners; from then on they stay where you put them and give structure LF and sq ft instead of the 1.25 ft estimate. Under the map a line says what each outline is and which version measured it. Gutters on/off, Remove corner and Measure work on the map too.
 
 Google draws building outlines from its map, not from the photo, so they can sit a few feet off the roof on Satellite. After a full measure the outline is slid (never resized, 10 ft at most) to where its sides meet the roof edges in Google's roof image and it takes in the least yard, if it clearly fits better there. In the middle of a row of attached houses there is no edge along the row to go by, and the live satellite picture can still differ a little from the roof image: tap **Move outline** and drag the whole outline onto the roof. The sizes stay the same. Test: `python3 test/line_up.py`.
 
@@ -52,7 +52,7 @@ Open **Address book** and load the report files you use in the Prospector (.xlsx
 
 Every measurement is saved in the browser's IndexedDB on this device (database `magic-measure`):
 
-- `houses`: one record per address with Google's first numbers ("auto"), the latest numbers and outline after your fixes ("final"), up to 20 past runs, and the on-site numbers you enter (structure LF, gutter LF, attic and basement/crawl sq ft, foundation, stories, gutter edges checked). Measuring the same address again reopens your outline if you changed it; one you never changed is measured again. Where Google's outline is wrong, only what you fixed by hand comes back: the roof corners, or the walls if you really traced them. Tick "Ask Google again" to start over.
+- `houses`: one record per address with Google's first numbers ("auto"), the latest numbers and outline after your fixes ("final"), up to 20 past runs, and the on-site numbers you enter (structure LF, gutter LF, attic and basement/crawl sq ft, foundation, stories, gutter edges checked). Measuring the same address again reopens your outline if you changed it; one you never changed is measured again. Where Google's outline is wrong, only what you fixed by hand comes back: the roof corners, or the walls if you moved them off Google's map outline. Tick "Ask Google again" to start over.
 - `net`: Google's raw answers (address lookup, building outline, Solar roof data and images), reused so a repeat measure needs no Google calls. Google's Maps Platform terms allow caching these for at most 30 days, so they are deleted after 30 days. A saved outline you never fixed is dropped after 30 days too, but its numbers are kept.
 
 Attic sq ft is Google's: the Google sq ft you typed for the house, else Google's roof size. With no Google size, or one far off the outline (another part of the building, or a neighbor too), it is the structure sq ft. It is in the copied text, where The Inspector reads it for attic prices. Test: `python3 test/attic_sqft.py`.
@@ -61,7 +61,7 @@ Basement/crawl sq ft is estimated as a share of the structure footprint. For bas
 
 ## Structure LF matched to your on-site LF
 
-The overhang calibration only learns from houses whose walls were estimated inside the roof edge. When the walls come from Google's building outline, your on-site **Structure LF** is used instead: each house gives a ratio, your LF ÷ Magic Measure's LF, and once 3 such houses have one, the next house's structure LF is multiplied by the median ratio of your other houses. Like the sq ft match, it is only used when, checked house by house, it gets closer to your numbers; the archive card shows before and after, and the ± on structure LF becomes that measured miss, unless this house's own outline is more doubtful than that. Walls you traced on the live map are left as traced. Test: `python3 test/structure_lf.py`.
+The overhang calibration only learns from houses whose walls were estimated inside the roof edge. When Google's building outline backs up the size of the walls, your on-site **Structure LF** is used instead: each house gives a ratio, your LF ÷ Magic Measure's LF, and once 3 such houses have one, the next house's structure LF is multiplied by the median ratio of your other houses. Like the sq ft match, it is only used when, checked house by house, it gets closer to your numbers; the archive card shows before and after, and the ± on structure LF becomes that measured miss, unless this house's own outline is more doubtful than that. Walls you traced on the live map are left as traced. Test: `python3 test/structure_lf.py`.
 
 ## Structure sq ft matched to Google
 
