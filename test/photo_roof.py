@@ -81,5 +81,22 @@ with sync_playwright() as p:
     check('walls you moved yourself stay when the roof edge changes', near(page.evaluate(LOOK)['wall'], w, .01), w)
     page.click('#t-wall'); check('Walls tool stays on Satellite and never points to Map view', page.get_attribute('#mt-satellite', 'aria-pressed') == 'true' and 'Map view' not in page.inner_text('body') and 'gray building' not in page.inner_text('body'), page.inner_text('#maphint'))
     check('next to the map: what the lines are and the version', 'Version ' in page.inner_text('#lines') and 'satellite' in page.inner_text('#lines'), page.inner_text('#lines'))
+    # the roof photo: Google's links to it die after an hour, so a saved answer is no use without the saved images (Dec 26 2026: every later
+    # measure of a house then silently fell back to the map outline). And when there is no photo to check with, the page says why.
+    DB = "new Promise(ok=>{const q=indexedDB.open('magic-measure',1);q.onsuccess=()=>{const s=q.result.transaction('net','readwrite').objectStore('net'),g=s.getAllKeys();g.onsuccess=()=>{%s}}})"
+    def later(drop=True, dead=True, c=case(WRONG, [ROOF, BUSH], 21)):
+        page = go(c); page.wait_for_timeout(600); saved = page.evaluate(DB % "const k=g.result.find(k=>/dataLayers/.test(k)),v=s.get(k);v.onsuccess=()=>ok(JSON.parse(new TextDecoder().decode(v.result.body)))")
+        if drop: page.evaluate(DB % "for(const k of g.result)if(k.includes('fake?'))s.delete(k);ok(1)")
+        page.asked = 0; page.dead = dead
+        def layers(route): page.asked += 1; route.fulfill(content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps({k: v + '&n=1' if k.endswith('Url') else v for k, v in saved.items()}))
+        page.route('**/v1/dataLayers*', layers)
+        page.route('**/fake?*', lambda route: route.fallback() if '&n=1' in route.request.url and page.dead != 'all' else route.fulfill(status=403, headers={'Access-Control-Allow-Origin': '*'}, body='{}'))
+        page.reload(); page.fill('#addr', '1 Sample Rd'); return page
+    def again(page): page.click('#go'); page.wait_for_function("!document.getElementById('go').disabled&&window.__am.last", timeout=60000); r = page.evaluate(LOOK); r['asked'] = page.asked; r['lines'] = page.inner_text('#lines'); return r
+    r = again(later()); check('measured again, photo links expired and images not saved: the roof in the photo', r['off'] and near(r['roof'], ROOF_LF, 2) and r['asked'] == 1, r)
+    r = again(later(drop=False)); check('measured again, images still saved: no new roof photo call', r['off'] and near(r['roof'], ROOF_LF, 2) and r['asked'] == 0, r)
+    page = later(dead='all'); r = again(page); check('photo doesn\'t load: says so, never without a site check', not r['off'] and r['tier'] != 'auto' and r['score'] <= 70 and "roof photo didn't load" in r['text'] and "roof photo didn't load" in r['lines'] and "didn't load" in r['status'], r)
+    page.dead = True; r = again(page); check('... Measure again gets it, without paying for a second photo', r['off'] and near(r['roof'], ROOF_LF, 2) and r['asked'] == 1, r)
+    page = go(case(RIGHT, [ROOF], 21), layers=False); r = page.evaluate(LOOK); check('Google has no photo of the house: says so, never without a site check', not r['off'] and r['tier'] != 'auto' and r['score'] <= 70 and 'Google has no roof photo here' in r['text'] and 'Google has no roof photo here' in page.inner_text('#lines'), r)
     b.close()
 print('page errors:', errs); raise SystemExit(0 if ok_all and not errs else 1)

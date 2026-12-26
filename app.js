@@ -245,17 +245,16 @@ async function insights(lat, lng) {
   return r.json();
 }
 const withKey = url => url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(key);
-// This is the call Google charges for after the free 1,000 a month, so a photo batch never pays twice for a house: an answer whose
-// images are still saved here is reused, and one just received is kept in memory for a retry. (Its image links die after an hour, so
-// without the images a saved answer is useless.)
+// This is the call Google charges for after the free 1,000 a month, so a house isn't paid for twice: an answer whose images are still
+// saved here is reused, and one just received is kept in memory for a retry. Its image links die after an hour, so without the images
+// a saved answer is useless and Google is asked again.
 const DLMEM = new Map();
 async function layers(lat, lng, radius, batch) {
   const url = 'https://solar.googleapis.com/v1/dataLayers:get?location.latitude=' + lat + '&location.longitude=' + lng + '&radiusMeters=' + radius + '&view=IMAGERY_LAYERS&requiredQuality=BASE&pixelSizeMeters=0.1&key=' + encodeURIComponent(key);
-  if (!batch) return (await gget(url, 'Roof image')).json();
-  const ck = netKey(url); if (DLMEM.has(ck)) return DLMEM.get(ck);
+  const ck = netKey(url), mem = FRESH ? null : DLMEM.get(ck); if (mem && Date.now() - mem.t < 20 * 60000) return mem.j;
   const hit = await netGet(ck);
   if (hit) try { const j = JSON.parse(typeof hit.body === 'string' ? hit.body : new TextDecoder().decode(hit.body)), all = await Promise.all([j.maskUrl, j.rgbUrl, j.dsmUrl].filter(Boolean).map(u => netGet(netKey(withKey(u))))); if (all.length >= 2 && all.every(Boolean)) return j } catch (e) {}
-  const j = await (await gget(url, 'Roof image', { keep: false, fresh: true })).json(); DLMEM.set(ck, j); setTimeout(() => DLMEM.delete(ck), 20 * 60000); return j;
+  const j = await (await gget(url, 'Roof image', { keep: !batch, fresh: true })).json(); DLMEM.set(ck, { t: Date.now(), j }); return j;
 }
 async function tiff(url, what, batch) {
   const r = await gget(withKey(url), what, { keep: !batch });
@@ -665,7 +664,7 @@ function report0() {
   const CF = confidence(res, m, E);
   last = { conf: CF, atticSF: at.v, atticWhy: at.why, baseSF: fe.base, E, forced: res.forced, spouts, label: res.label, src: m.src, wallSet: !!m.wallSet, wallFP: !!m.wallFP, small: res.small, roofLF, gutLF, noGut, roofSF, wallLF, lfK: lfc.k, wallLFg, wallSF, wallSFg, sfK: sfc.k, sfWhy: sfc.why, slopeSF, groundSF, pitch, rise, segs: segs.length, date: res.bi.imageryDate, q: res.bi.imageryQuality, sides, edited };
   const d = last.date ? [last.date.month, last.date.day, last.date.year].filter(Boolean).join('/') : '';
-  $('lines').textContent = 'Yellow: ' + (m.edited ? 'the roof edge you fixed (it started as ' : '') + (res.fpOff ? 'the roof in the satellite picture; Google\'s map outline didn\'t fit' : res.kind === 'footprint' || res.forced ? 'Google\'s map outline, because the roof couldn\'t be checked in the satellite picture' : 'the roof in the satellite picture') + (m.edited ? ')' : '') + '. White: ' + (m.wallSet ? 'walls you moved' : 'walls, ' + OVER + ' ft inside it') + '. Version ' + VER + '.';
+  $('lines').textContent = 'Yellow: ' + (m.edited ? 'the roof edge you fixed (it started as ' : '') + (res.fpOff ? 'the roof in the satellite picture; Google\'s map outline didn\'t fit' : res.kind === 'footprint' || res.forced ? 'Google\'s map outline, because ' + (res.noPhoto || 'the roof couldn\'t be checked in the satellite picture') : 'the roof in the satellite picture') + (m.edited ? ')' : '') + '. White: ' + (m.wallSet ? 'walls you moved' : 'walls, ' + OVER + ' ft inside it') + '. Version ' + VER + '.';
   $('out').innerHTML =
     '<h2>' + esc(res.label) + '</h2>' +
     (res.small && !m.edited ? '<p class="warn">Don\'t use this number yet: Google only outlined a small piece of this building. On the Live map, tap Roof edge and drag the yellow line around the whole house.</p>' :
@@ -1054,6 +1053,7 @@ function confidence(res, m, E) {
   const why = [];
   let s = 100 - 2 * E.lf, cap = 100;
   const limit = (c, t) => { cap = Math.min(cap, c); why.push(t) };
+  if (res.noPhoto && !m.edited && !m.wallSet) limit(70, res.noPhoto);
   if (res.small && !m.edited) limit(20, 'only part of the house was outlined');
   if (res.forced && !m.edited) limit(40, 'roof not traced, used Google\'s building box');
   if (res.cutoff && !res.small && !m.edited) limit(55, 'roof runs past Google\'s building box');
@@ -1140,7 +1140,7 @@ function suggest() { // type-ahead: matches street, town, zip or customer name; 
 // The height map as the same squares as the roof image, in case Google sends the two in different sizes (they cover the same ground).
 const fit = (t, to) => { const a = t.bands[0]; if (t.w === to.w && t.h === to.h) return a; const out = new Float32Array(to.w * to.h); for (let y = 0; y < to.h; y++) for (let x = 0; x < to.w; x++) out[y * to.w + x] = a[Math.floor((y + .5) * t.h / to.h) * t.w + Math.floor((x + .5) * t.w / to.w)]; return out };
 // Shown with every result, so a screenshot tells which version measured. Change it together with ?v= in index.html, which makes phones load the new file.
-const VER = '12/26 D';
+const VER = '12/26 E';
 let busy = false;
 // One house from its address pin and Google's building outline to the traced roof (res.ol), with nothing drawn on the page. "Measure" and the
 // photo batch both use it, so both follow the same rules. batch: a hiccup (no connection, too many calls, key refused) is thrown for a
@@ -1156,12 +1156,13 @@ async function traceHouse(g, fpLL, fpWhy, say, batch) {
   if (fpLL) radius = Math.min(75, Math.max(20, Math.ceil(reach + 10)));
   else if (bb && bb.sw && bb.ne) { const dLat = (bb.ne.latitude - bb.sw.latitude) * 111320, dLng = (bb.ne.longitude - bb.sw.longitude) * 111320 * Math.cos(c.latitude * Math.PI / 180); radius = Math.min(60, Math.max(30, Math.ceil(Math.hypot(dLat, dLng) / 2 + 6))) }
   say('Getting the roof image…');
-  let dl = null, mk = null, rgb = null, dsm = null;
+  let dl = null, mk = null, rgb = null, dsm = null, noPhoto = '';
   try { dl = await layers(c.latitude, c.longitude, radius, batch); if (!dl.maskUrl || !dl.rgbUrl) throw new Error('no image');
     [mk, rgb, dsm] = await Promise.all([tiff(dl.maskUrl, 'Roof outline', batch), tiff(dl.rgbUrl, 'Roof image', batch), dl.dsmUrl ? tiff(dl.dsmUrl, 'Height map', batch).catch(e => { if (batch && LATER.test(e.message)) throw e; return null }) : null]) }
-  catch (e) { if (batch && LATER.test(e.message) || !fpLL && !(bb && bb.sw && bb.ne)) throw e; mk = null; rgb = blankImage({}, radius) }
+  catch (e) { if (batch && LATER.test(e.message) || !fpLL && !(bb && bb.sw && bb.ne)) throw e; mk = null; rgb = blankImage({}, radius);
+    noPhoto = !dl && /no roof data/.test(e.message) ? 'Google has no roof photo here' : 'the roof photo didn\'t load (' + String(e.message || 'no reason given').replace(/\.$/, '').slice(0, 120) + ')' }
   say('Tracing the roof…');
-  const res = { label: g.label, bi, rgb, mw: mk ? mk.w : rgb.w, center: { lat: c.latitude, lng: c.longitude }, fpWhy };
+  const res = { label: g.label, bi, rgb, mw: mk ? mk.w : rgb.w, center: { lat: c.latitude, lng: c.longitude }, fpWhy, noPhoto };
   if (fpLL) res.fp = fpLL.map(p => ll2px(p, res));
   let clipRgb = null, clip = null;
   if (bb && bb.sw && bb.ne) { const a = ll2px({ lat: bb.sw.latitude, lng: bb.sw.longitude }, res), b2 = ll2px({ lat: bb.ne.latitude, lng: bb.ne.longitude }, res);
@@ -1190,7 +1191,7 @@ async function run(e) {
     const ago = back ? 'Opened from your archive (last measured ' + dstr(rec.updated) + '), with your outline as you left it. To start over from Google, tick "Ask Google again" and tap Measure. ' : HITS && !MISSES ? 'Reused Google\'s data saved on this device (under 30 days old). ' : '';
     draw(); if (ol) report();
     if (ol) { const ok = await showView('map'); // live map first: it's the most accurate way to finish the outline
-      if (ok) { status(ago + (back ? '' : res.fpOff ? 'Google\'s building outline doesn\'t match the roof here, so the roof in the photo was measured instead. ' : res.fpMiss ? 'Google\'s building outline doesn\'t match what the photo shows. ' : res.small ? 'Google only outlined part of this house, so the number is too low. ' : res.forced ? 'Forced estimate from Google\'s building box. ' : '') + 'Live map: tap Roof edge and check it on Satellite. The white wall line follows it.', !!(res.forced || res.small || res.fpMiss) && !back); return } }
+      if (ok) { status(ago + (back ? '' : res.fpOff ? 'Google\'s building outline doesn\'t match the roof here, so the roof in the photo was measured instead. ' : res.fpMiss ? 'Google\'s building outline doesn\'t match what the photo shows. ' : res.small ? 'Google only outlined part of this house, so the number is too low. ' : res.forced ? 'Forced estimate from Google\'s building box. ' : res.noPhoto ? 'This is Google\'s map outline, not checked: ' + res.noPhoto + '. ' + (/didn't load/.test(res.noPhoto) ? 'Tap Measure to try again. ' : '') : '') + 'Live map: tap Roof edge and check it on Satellite. The white wall line follows it.', !!(res.forced || res.small || res.fpMiss || res.noPhoto) && !back); return } }
     status(!ol ? 'Google has no building outline here. Use the Property graph by hand.' : res.small ? 'Google only outlined part of this house, so the number is too low. Fix it on the Live map.' : res.forced ? 'Forced estimate from Google\'s building box (wide error band). Fix it on the Live map for a better number.' : 'Done. Check the outline against the picture.', !ol);
   } catch (err) { status(err.message || 'Something went wrong.', true) }
   finally { busy = false; $('go').disabled = false; FRESH = false; if ($('fresh')) $('fresh').checked = false }
@@ -1271,7 +1272,6 @@ async function photoMeasure(addr) {
   const E = errorBand(res, m), lfc = lfFor(m, res.label), sfc = sfFor(sfSrc(m), res.label);
   if (lfc.k !== 1) E.lf = Math.max(2, LFCAL.after, E.own); if (sfc.k !== 1 && SFCAL && SFCAL.on) E.sf = Math.max(3, SFCAL.after, 2 * E.own);
   const CF = confidence(res, m, E), sp = res.bi.solarPotential || {}, segs = sp.roofSegmentStats || [], ar = t => (t.stats && t.stats.areaMeters2) || 0;
-  if (!res.photo) { CF.why.unshift('Google has no roof photo here'); if (CF.score > QUICK_CAP) { CF.score = QUICK_CAP; CF.tier = CF.score >= CUTS.auto ? 'auto' : CF.score >= CUTS.check ? 'check' : 'manual' } }
   const pitch = segs.length ? segs.reduce((t, x) => t + (x.pitchDegrees || 0) * ar(x), 0) / Math.max(1, segs.reduce((t, x) => t + ar(x), 0)) : 0;
   return quickEven({ label: res.label, src: res.forced ? 'box' : res.kind === 'trace' || res.kind === 'whole' ? 'photo' : 'outline', [res.photo ? 'ph' : 'np']: 1, off: res.fpOff ? 1 : 0,
     wall: m.wallLF * lfc.k, wallE: Math.round(E.lf), sf: m.wallSF * sfc.k, sfE: Math.round(E.sf), roof: m.roofLF, gutE: Math.round(E.gut), roofSF: m.roofSF,
