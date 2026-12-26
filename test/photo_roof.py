@@ -36,8 +36,8 @@ with sync_playwright() as p:
     check('... never without a site check, and it says why', r['tier'] != 'auto' and r['score'] <= 60 and "building outline doesn't match the roof" in r['text'] and 'of it is open ground' in r['text'] and 'the roof in the photo was measured instead' in r['status'] and 'gray building on Map view.' not in r['status'], r['status'])
     page = go(case(WRONG, [ROOF, BUSH], 21), maps=False); r = page.evaluate(LOOK); check('... the same on the photo view', r['off'] and near(r['roof'], ROOF_LF, 2) and near(r['wall'], WALL, 2), r)
     if SHOTS: page.click('#m-move'); page.locator('#cv').screenshot(path=SHOTS + '/wrong-outline.png')
-    r = go(case(RIGHT, [ROOF, BUSH], 21)).evaluate(LOOK); check('right outline, bush in front: kept', not r['off'] and not r['miss'] and r['fp'] and near(r['wall'], WALL, .5) and near(r['roof'], ROOF_LF, 2), r)
-    r = go(case(RIGHT, [ROOF, {'tree': [(-9, 36), (12, 36), (12, 62), (-9, 62)]}], 21)).evaluate(LOOK); check('right outline, tree over a corner of the roof: kept', not r['off'] and not r['miss'] and r['fp'] and near(r['wall'], WALL, .5) and near(r['roof'], ROOF_LF, 3) and near(r['sf'], ROOF_SF, 3), r)
+    r = go(case(RIGHT, [ROOF, BUSH], 21)).evaluate(LOOK); check('right outline, bush in front: kept', not r['off'] and not r['miss'] and r['fp'] and near(r['wall'], WALL, 1) and near(r['roof'], ROOF_LF, 2), r)
+    r = go(case(RIGHT, [ROOF, {'tree': [(-9, 36), (12, 36), (12, 62), (-9, 62)]}], 21)).evaluate(LOOK); check('right outline, tree over a corner of the roof: kept', not r['off'] and not r['miss'] and r['fp'] and near(r['wall'], WALL, 1) and near(r['roof'], ROOF_LF, 3) and near(r['sf'], ROOF_SF, 3), r)
     r = go(case(WRONG, [ROOF, {'tree': [(-9, 40), (9, 40), (9, 62), (-9, 62)]}], 21)).evaluate(LOOK); check('wrong outline and a tree over a corner: the corner is filled in', r['off'] and near(r['roof'], ROOF_LF, 3) and near(r['sf'], ROOF_SF, 5), r)
     r = go(case(RIGHT, [ROOF, rect(33.4, 3, 70, 50), rect(-40, -2, -4, 55)], 21)).evaluate(LOOK); check('attached neighbor and one 4 ft away: no strip of their roof', not r['off'] and r['fp'] and near(r['roof'], ROOF_LF, 3) and near(r['sf'], ROOF_SF, 3), r)
     r = go(case(WRONG, [ROOF, {'slope': [.05, .12]}], 0)).evaluate(LOOK); check('wrong outline on a sloped lot: the high side is not roof', r['off'] and near(r['roof'], ROOF_LF, 2), r)
@@ -45,7 +45,7 @@ with sync_playwright() as p:
     PORCH = [(0, 0), (33.6, 0), (33.6, 53.2), (24, 53.2), (24, 65), (6, 65), (6, 53.2), (0, 53.2)]; r = go(case(RIGHT, [PORCH], 21)).evaluate(LOOK); check('roof goes on 12 ft past the outline: all of it', r['off'] and near(r['roof'], per(PORCH), 2) and 'of roof is left out' in r['text'], r)
     for name, F in (('wrong', WRONG), ('right', RIGHT)): r = go(case(F, [ROOF, {'ragged': .8}], 21)).evaluate(LOOK); check(name + ' outline, ragged roof image: straight sides, no extra feet', r['off'] == (name == 'wrong') and near(r['roof'], ROOF_LF, 3) and near(r['sf'], ROOF_SF, 4) and r['sides'] <= 6, r)
     SLANT = [(0, 0), (33.6, 19), (33.6, 53.2), (0, 53.2)]; r = go(case([(1.25, 2.14), (32.35, 19.73), (32.35, 51.95), (1.25, 51.95)], [SLANT, {'ragged': .8}], 21)).evaluate(LOOK); check('roof with a slanted side: measured along the slant, not in steps', not r['off'] and near(r['roof'], per(SLANT), 3), r)
-    r = go(case(RIGHT, [ROOF, {'nodsm': 1}], 21)).evaluate(LOOK); check('no height map: measured as before', not r['off'] and not r['miss'] and r['fp'] and near(r['wall'], WALL, .5) and near(r['roof'], ROOF_LF, 2), r)
+    r = go(case(RIGHT, [ROOF, {'nodsm': 1}], 21)).evaluate(LOOK); check('no height map: measured as before', not r['off'] and not r['miss'] and r['fp'] and near(r['wall'], WALL, 1) and near(r['roof'], ROOF_LF, 2), r)
     # no usable height map (missing, or Google's yard level makes no sense): the roof image alone still has to overrule a wrong outline (the first real house, Dec 26)
     r = go(case(WRONG, [ROOF, {'nodsm': 1}], 21)).evaluate(LOOK); check('no height map, wrong outline: the roof in the photo', r['off'] and near(r['roof'], ROOF_LF, 2) and near(r['sf'], ROOF_SF, 2) and near(r['wall'], WALL, 2) and r['score'] <= 60 and "building outline doesn't match the roof" in r['text'] and 'of it is not roof' in r['text'] and 'a tree may hide some of it' in r['text'], r)
     r = go(case(RIGHT, [ROOF, {'nodsm': 1}, {'tree': [(-9, 26), (18, 26), (18, 62), (-9, 62)]}], 21)).evaluate(LOOK); check('no height map, right outline, tree over a fourth of the roof: kept, but not without a site check', not r['off'] and r['fp'] and near(r['roof'], ROOF_LF, 2) and r['tier'] == 'check' and "can't be seen in the photo" in r['text'], r)
@@ -68,5 +68,18 @@ with sync_playwright() as p:
     c2 = case([(1, 1), (32, 1), (32, 52), (1, 52)], [], 21)['foot']['destinations'][0]['primary']['displayPolygon']['coordinates'][0][:-1]
     r = reopen(wallSet=True, wall=[[y, x] for x, y in c2]); check('... walls you did trace come back, with the roof in the photo', r['restored'] and near(r['wall'], 164, 1) and near(r['roof'], ROOF_LF, 2), r)
     r = reopen(edited=True); check('outline you fixed by hand: comes back', r['restored'] and near(r['roof'], per(WRONG), 1), r)
+    # the white wall line follows the roof on Satellite, never Google's map outline (Devon, Dec 26 2026: "The white line is incorrect because it is using the maps view instead of the satellite view.")
+    inside = lambda r, d: near(r['roof'] - r['wall'], 8 * d, 3)  # walls the overhang inside a square-cornered roof edge
+    r = reopen(edited=True); check('roof edge fixed by hand: the walls follow it, not the map outline', near(r['wall'], per(WRONG) - 10, 1) and not r['fp'], r)
+    r = reopen(edited=True, wallSet=True); check('... also when a wall corner of the map outline was touched', near(r['wall'], per(WRONG) - 10, 1), r)
+    page = go(case(RIGHT, [ROOF, BUSH], 21)); r = page.evaluate(LOOK); check('right outline: walls inside the roof edge', inside(r, 1.25) and r['fp'], r)
+    # drag the back edge of the roof out by 10 ft: the walls go with it at once
+    page.click('#t-roof'); page.evaluate("""(()=>{const p=__am.G.roof.getPath(),a=p.getArray(),L=(m,n)=>new google.maps.LatLng(m,n),d=(i,j)=>google.maps.geometry.spherical.computeDistanceBetween(a[i],a[j]),i=[0,1,2,3].reduce((b,i)=>d(i,(i+1)%4)<d(b,(b+1)%4)?i:b,0),j=(i+1)%4,k=(i+3)%4,l=(i+2)%4,f=3.048/d(k,i);
+      const o=(q,z)=>L(q.lat()+(q.lat()-z.lat())*f,q.lng()+(q.lng()-z.lng())*f),A=o(a[i],a[k]),B=o(a[j],a[l]);p.setAt(i,A);p.setAt(j,B)})()"""); q = page.evaluate(LOOK)
+    check('roof edge dragged on the live map: the walls follow at once', near(q['roof'], r['roof'] + 20, 1) and inside(q, 1.25), q)
+    page.evaluate("(()=>{const p=__am.G.wall.getPath(),q=p.getArray()[0];p.setAt(0,new google.maps.LatLng(q.lat()+.00001,q.lng()))})()"); w = page.evaluate(LOOK)['wall']; page.evaluate("(()=>{const p=__am.G.roof.getPath(),q=p.getArray()[0];p.setAt(0,new google.maps.LatLng(q.lat()+.00003,q.lng()))})()")
+    check('walls you moved yourself stay when the roof edge changes', near(page.evaluate(LOOK)['wall'], w, .01), w)
+    page.click('#t-wall'); check('Walls tool stays on Satellite and never points to Map view', page.get_attribute('#mt-satellite', 'aria-pressed') == 'true' and 'Map view' not in page.inner_text('body') and 'gray building' not in page.inner_text('body'), page.inner_text('#maphint'))
+    check('next to the map: what the lines are and the version', 'Version ' in page.inner_text('#lines') and 'satellite' in page.inner_text('#lines'), page.inner_text('#lines'))
     b.close()
 print('page errors:', errs); raise SystemExit(0 if ok_all and not errs else 1)
