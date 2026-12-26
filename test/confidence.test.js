@@ -26,6 +26,11 @@ assert.strictEqual(c.score, 40); assert.strictEqual(c.tier, 'manual');
 // hand-edited outline clears the small/forced caps
 c = confidence({ small: true, forced: false }, { ...base, wallSet: true, edited: true }, E(2));
 assert.strictEqual(c.tier, 'auto');
+// Google's building outline doesn't match the photo: measured by hand, unless the roof in the photo could be measured instead (site check); your own outline clears both
+c = confidence({ fpMiss: true }, { ...base, wallFP: true }, E(3)); assert.strictEqual(c.score, 40); assert.strictEqual(c.tier, 'manual');
+c = confidence({ fpOff: { ground: 20, past: 5 } }, { ...base, wallSet: true }, E(2)); assert.strictEqual(c.score, 70); assert.strictEqual(c.tier, 'check');
+assert.strictEqual(confidence({ fpOff: { ground: 20, past: 5 } }, { ...base, wallSet: true, edited: true }, E(2)).tier, 'auto');
+assert.strictEqual(confidence({ fpMiss: true }, { ...base, wallSet: true, edited: true }, E(2)).tier, 'auto');
 // score never goes below 0 or above 100
 assert.ok(confidence({ small: false }, { ...base, wallFP: true }, E(80)).score >= 0);
 assert.ok(confidence({ small: false }, { ...base, wallSet: true }, E(0)).score <= 100);

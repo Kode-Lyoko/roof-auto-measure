@@ -22,7 +22,7 @@ with sync_playwright() as p:
     bx = page.locator('#cv').bounding_box(); X, Y = bx['x'] + q[0] * bx['width'], bx['y'] + q[1] * bx['height']
     drag(); check('photo: corners still drag', page.evaluate("JSON.stringify(__am.S.P)") != P0, '')
     page.click('#reset'); page.click('#m-move'); z = page.evaluate(COUNT); check('photo: tapping Fix corners again hides it', z == a, z)
-    page.evaluate("__am.S.gut[1]=false"); page.click('#m-meas'); o = page.evaluate(COUNT); check('photo: an edge with no gutter stays orange', o['o'] > a['o'] + 50 and o['g'] == 0, o)
+    page.evaluate("(()=>{const P=__am.S.P,L=P.map((a,i)=>{const b=P[(i+1)%P.length];return Math.hypot(b[0]-a[0],b[1]-a[1])});__am.S.gut[L.indexOf(Math.max(...L))]=false})()"); page.click('#m-meas'); o = page.evaluate(COUNT); check('photo: an edge with no gutter stays orange', o['o'] > a['o'] + 50 and o['g'] == 0, o)  # its longest side: a short one has too little orange to count
     page = b.new_context().new_page(); page.on('pageerror', lambda e: errs.append(str(e)))
     page.add_init_script("window.__o=[]"); measure(page, **HOUSE)
     page.evaluate("(()=>{const r=__am.G.roof,f=r.setOptions;r.setOptions=function(o){window.__o.push(o);return f&&f.apply(this,arguments)}})()")
