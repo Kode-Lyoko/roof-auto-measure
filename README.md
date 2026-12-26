@@ -4,7 +4,7 @@ Type an address and get the roof edge (gutter line) in linear feet, the estimate
 
 - The Google API key is typed into the page and saved only in that browser (localStorage). It is never in this repo.
 - Restrict the key in Google Cloud to: Geocoding API, Solar API and Maps JavaScript API (for the live map), and to the website address this page is served from.
-- Structure is estimated 1.25 ft inside the roof edge; verify one wall on site. The walls follow the roof on Satellite, never Google's map outline. That outline only says which building it is and checks the size. A pre-estimate has no photo, so there it still gives the walls.
+- Structure is estimated 1.25 ft inside the roof edge; verify one wall on site. The walls follow the roof on Satellite, never Google's map outline. That outline only says which building it is and checks the size. A quick pre-estimate has no photo, so there it still gives the walls; a photo check follows the roof like the Measure button.
 - `vendor/geotiff-2.1.3.js` is geotiff.js (MIT, see `vendor/geotiff-LICENSE`).
 
 ## Which outline counts as the house
@@ -18,7 +18,7 @@ Google draws that outline from its map, not from the photo, and on some houses i
 - **A neighbor's roof** isn't traced. Roof past the outline counts as this house's only if it ends within 16 ft.
 - **Ragged edges:** the roof edge is drawn as straight sides along the building, so a ragged roof image doesn't add feet. Jogs under 1.3 ft are left out on Fine detail, 2.3 ft on Normal and 4 ft on Rough.
 
-With no usable height map the roof image alone decides: what lies outside the roof's own rectangle is not roof. A tree can fool that, so the score stops at 70 and says so. Where trees hide over a fifth of the house and nothing shows the outline is wrong, the outline is used, the score stops at 70 and the page gives the reason. A pre-estimate has no photo, so it can't see a wrong outline either.
+With no usable height map the roof image alone decides: what lies outside the roof's own rectangle is not roof. A tree can fool that, so the score stops at 70 and says so. Where trees hide over a fifth of the house and nothing shows the outline is wrong, the outline is used, the score stops at 70 and the page gives the reason. A quick pre-estimate has no photo, so it can't see a wrong outline either and stops at 70; a photo check can.
 
 The version that measured a house is shown behind its score. When `app.js` changes, change `VER` in it and `?v=` in `index.html` together, so phones don't keep running the old file.
 
@@ -93,11 +93,21 @@ Test: `python3 test/graph_picture.py`
 
 In the Prospector, **Sell › Pre-estimates › Pre-estimate all** opens this page with every account address inside the link (`#pre=…&p=1/3&id=…`). The list is deflated and base64url, split into parts of at most ~30,000 characters because Safari refuses very long addresses; tap each part in the Prospector and the parts wait on this device until all are in. The part after `#` never leaves the browser, and it is wiped from the address bar as soon as it is read.
 
-After you tap **Start**, each address gets a **quick measure**: one Geocoding call (address, map pin and Google's building outline together, Geocoding v4) and one Solar building-insights call. No roof image (Solar Data Layers), so a full list of about 6,500 houses fits in Google's free monthly amounts (10,000 Geocoding and 10,000 Building Insights). Walls are Google's building outline (with your structure LF and sq ft matching, when it's on); the roof edge is the outline plus the overhang; gutters are that same roof edge. Each result has the usual ± bands and confidence score, capped at 90 because the roof wasn't traced; with no building outline it's a box of Google's roof size, capped at 40 (Measure by hand). Quick results are kept on this device for 30 days (`am-pre`) and never saved to the archive, so they don't change the calibration.
+After you tap **Start**, each address gets a **quick measure**: one Geocoding call (address, map pin and Google's building outline together, Geocoding v4) and one Solar building-insights call. No roof image (Solar Data Layers), so a full list of about 6,500 houses fits in Google's free monthly amounts (10,000 Geocoding and 10,000 Building Insights). Walls are Google's building outline (with your structure LF and sq ft matching, when it's on); the roof edge is the outline plus the overhang; gutters are that same roof edge. Each result has the usual ± bands and confidence score, capped at 70 (check on site) because nobody looked at the roof photo; with no building outline it's a box of Google's roof size, capped at 40 (Measure by hand). Quick results are kept on this device for 30 days (`am-pre`) and never saved to the archive, so they don't change the calibration.
 
 - Google calls that really go out (not the 30-day reuse) are counted per month on this device (`am-gcount`). The batch pauses 50 short of a free amount; **Continue** goes past it, and Google bills the account from there. Google counts per billing account, so set a daily quota in Google Cloud too.
 - Three addresses at a time, at least 150 ms between calls to Google (under 400 a minute). The screen stays on while it runs where the browser allows it.
 - When it's done it saves **pre-estimates-YYYY-MM-DD.json** (also **Save results for the Prospector** at any time). In the Prospector: Sell › Pre-estimates › **Load results**. A Claude artifact can't hear back from another website, so the file is the way back.
 - **Close this list** removes the list; results stay for 30 days.
+
+## Photo check (the full measure for the Prospector's best houses)
+
+**Sell › Pre-estimates › Photo check** in the Prospector sends its best houses, best first, with `&photo=1` at the end of the link. After **Start**, each house gets the same full measure as the Measure button (`traceHouse`): Google's outline is checked against the roof photo and height map, and the roof in the photo is measured where the outline is wrong. The scores and caps are the same too.
+
+- Each new house costs one roof photo call (Solar Data Layers). Google gives 1,000 of those free a month, then charges. The check stops at **950 a month** (`PHOTO_MAX`) and has no button to go past it. The month turns over at midnight Pacific, like Google's. Photos asked for on another device or in another app don't show in the count, so set a quota in Google Cloud too.
+- Two houses at a time, in list order. A retry never pays twice for the same house. Roof images aren't stored on the device; results are, for 30 days.
+- A house with only a quick result is measured again. The file is **photo-check-YYYY-MM-DD.json**, same format, with `ph: 1` on houses checked against the photo and `np: 1` where Google has no photo (70 at most).
+
+Test: `python3 test/photo_batch.py`
 
 Test: `python3 test/batch_quick.py`

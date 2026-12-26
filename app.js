@@ -23,14 +23,14 @@ function showKey(on) { $('keybox').hidden = !on; $('main').hidden = on; if (on) 
 // (Geocoding v4) are the same Geocoding SKU at Google, so they share one count: 10,000 free a month.
 const GCK = 'am-gcount', GFREE = { geo: 10000, bi: 10000, dl: 1000 };
 const gsku = u => /buildingInsights/.test(u) ? 'bi' : /dataLayers/.test(u) ? 'dl' : /geocode\/destinations|maps\/api\/geocode/.test(u) ? 'geo' : '';
-function gmonth() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') }
+const gmonth = t => new Date(t || Date.now()).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }).slice(0, 7); // Google's month turns over at midnight Pacific
 function gcounts() { let o = null; try { o = JSON.parse(localStorage.getItem(GCK)) } catch (e) {} return o && o.m === gmonth() ? o : { m: gmonth(), geo: 0, bi: 0, dl: 0 } }
 function gcount(url) { const k = gsku(url); if (!k) return; const o = gcounts(); o[k] = (o[k] || 0) + 1; try { localStorage.setItem(GCK, JSON.stringify(o)) } catch (e) {} }
 // pace: during a batch, at least 150 ms between calls to Google (under 400 a minute; Solar allows 600)
 let gateAt = 0;
 async function gate() { if (!BATCH.running) return; const now = Date.now(), at = Math.max(now, gateAt); gateAt = at + 150; if (at > now) await new Promise(r => setTimeout(r, at - now)) }
-async function gget(url, what) {
-  const ck = netKey(url), hit = await netGet(ck); if (hit) return new Response(hit.body);
+async function gget(url, what, o = {}) { // keep: false = don't store the answer, fresh: true = don't use a stored one
+  const ck = netKey(url), hit = o.fresh ? null : await netGet(ck); if (hit) return new Response(hit.body);
   let r;
   await gate(); gcount(url);
   try { r = await fetch(url) } catch (e) { throw new Error(what + ': network error. Check your connection.') }
@@ -40,7 +40,7 @@ async function gget(url, what) {
     if (r.status === 403) throw new Error(what + ': the key was refused (' + (m || 'permission denied') + '). Check the API is enabled and the key allows this site.');
     throw new Error(what + ' failed (' + r.status + ')' + (m ? ': ' + m : ''));
   }
-  try { netPut(ck, await r.clone().arrayBuffer()) } catch (e) {}
+  if (o.keep !== false) try { netPut(ck, await r.clone().arrayBuffer()) } catch (e) {}
   return r;
 }
 // ---- archive: every measurement is kept on this device (IndexedDB), for speed and to learn from (Devon, Dec 17 2026) ----
@@ -244,12 +244,21 @@ async function insights(lat, lng) {
   const r = await gget('https://solar.googleapis.com/v1/buildingInsights:findClosest?location.latitude=' + lat + '&location.longitude=' + lng + '&requiredQuality=BASE&key=' + encodeURIComponent(key), 'Roof data');
   return r.json();
 }
-async function layers(lat, lng, radius) {
-  const r = await gget('https://solar.googleapis.com/v1/dataLayers:get?location.latitude=' + lat + '&location.longitude=' + lng + '&radiusMeters=' + radius + '&view=IMAGERY_LAYERS&requiredQuality=BASE&pixelSizeMeters=0.1&key=' + encodeURIComponent(key), 'Roof image');
-  return r.json();
+const withKey = url => url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(key);
+// This is the call Google charges for after the free 1,000 a month, so a photo batch never pays twice for a house: an answer whose
+// images are still saved here is reused, and one just received is kept in memory for a retry. (Its image links die after an hour, so
+// without the images a saved answer is useless.)
+const DLMEM = new Map();
+async function layers(lat, lng, radius, batch) {
+  const url = 'https://solar.googleapis.com/v1/dataLayers:get?location.latitude=' + lat + '&location.longitude=' + lng + '&radiusMeters=' + radius + '&view=IMAGERY_LAYERS&requiredQuality=BASE&pixelSizeMeters=0.1&key=' + encodeURIComponent(key);
+  if (!batch) return (await gget(url, 'Roof image')).json();
+  const ck = netKey(url); if (DLMEM.has(ck)) return DLMEM.get(ck);
+  const hit = await netGet(ck);
+  if (hit) try { const j = JSON.parse(typeof hit.body === 'string' ? hit.body : new TextDecoder().decode(hit.body)), all = await Promise.all([j.maskUrl, j.rgbUrl, j.dsmUrl].filter(Boolean).map(u => netGet(netKey(withKey(u))))); if (all.length >= 2 && all.every(Boolean)) return j } catch (e) {}
+  const j = await (await gget(url, 'Roof image', { keep: false, fresh: true })).json(); DLMEM.set(ck, j); setTimeout(() => DLMEM.delete(ck), 20 * 60000); return j;
 }
-async function tiff(url, what) {
-  const r = await gget(url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(key), what);
+async function tiff(url, what, batch) {
+  const r = await gget(withKey(url), what, { keep: !batch });
   const t = await GeoTIFF.fromArrayBuffer(await r.arrayBuffer()), im = await t.getImage();
   const rs = await im.readRasters(); let res = [0.1]; try { res = im.getResolution() } catch (e) {}
   let geo = null; try { const o = im.getOrigin(), k = im.geoKeys || {}, epsg = k.ProjectedCSTypeGeoKey; if (o && res && epsg >= 32601 && epsg <= 32760) geo = { ox: o[0], oy: o[1], rx: res[0], ry: res[1], zone: epsg % 100, south: epsg > 32700 } } catch (e) {}
@@ -1011,7 +1020,7 @@ function errorBand(res, m) {
   else if (!res.heightChecked) add(4, 'no height map, shadows not checked');
   const ga = (((res.bi.solarPotential || {}).wholeRoofStats || {}).groundAreaMeters2 || 0) * M2SQFT;
   if (res.fpMiss && !m.edited && !m.wallSet) add(25, 'the building outline doesn\'t match what the photo shows', true);
-  if (res.fp && !res.fpOff && res.kind === 'trace' && !m.edited) { const t = perim(inset(S.orig.P, OVER / S.f)), f = perim(res.fp), d = Math.abs(t / f - 1) * 100; if (d > 6) add(Math.min(25, d / 2), 'roof trace and building outline differ by ' + Math.round(d) + '%', !m.wallSet) }
+  if (res.fp && !res.fpOff && res.kind === 'trace' && !m.edited) { const P = res.P0 || S.orig.P, t = perim(inset(P, OVER / (res.rgb.px * M2FT))), f = perim(res.fp), d = Math.abs(t / f - 1) * 100; if (d > 6) add(Math.min(25, d / 2), 'roof trace and building outline differ by ' + Math.round(d) + '%', !m.wallSet) }
   if (ga && m.roofSF && !m.edited && !res.solarPartial) { const d = Math.abs(m.roofSF / ga - 1) * 100; if (d > 8) add(Math.min(25, d / 2), 'outline size differs ' + Math.round(d) + '% from Google\'s roof size') }
   const base = Math.sqrt(why.reduce((t, w) => t + w[0] * w[0], 0));
   let lf;
@@ -1131,8 +1140,42 @@ function suggest() { // type-ahead: matches street, town, zip or customer name; 
 // The height map as the same squares as the roof image, in case Google sends the two in different sizes (they cover the same ground).
 const fit = (t, to) => { const a = t.bands[0]; if (t.w === to.w && t.h === to.h) return a; const out = new Float32Array(to.w * to.h); for (let y = 0; y < to.h; y++) for (let x = 0; x < to.w; x++) out[y * to.w + x] = a[Math.floor((y + .5) * t.h / to.h) * t.w + Math.floor((x + .5) * t.w / to.w)]; return out };
 // Shown with every result, so a screenshot tells which version measured. Change it together with ?v= in index.html, which makes phones load the new file.
-const VER = '12/26 C';
+const VER = '12/26 D';
 let busy = false;
+// One house from its address pin and Google's building outline to the traced roof (res.ol), with nothing drawn on the page. "Measure" and the
+// photo batch both use it, so both follow the same rules. batch: a hiccup (no connection, too many calls, key refused) is thrown for a
+// retry instead of falling back to the outline alone, and roof images are not stored on the device.
+const LATER = /network error|refused|failed \((429|5\d\d)\)/;
+async function traceHouse(g, fpLL, fpWhy, say, batch) {
+  let mid = null, reach = 0; // middle of the house and metres from there to its furthest corner
+  if (fpLL) { const la = fpLL.map(p => p.lat), ln = fpLL.map(p => p.lng); mid = { latitude: (Math.min(...la) + Math.max(...la)) / 2, longitude: (Math.min(...ln) + Math.max(...ln)) / 2 };
+    const kx = 111320 * Math.cos(mid.latitude * Math.PI / 180); reach = Math.max(...fpLL.map(p => Math.hypot((p.lng - mid.longitude) * kx, (p.lat - mid.latitude) * 111320))) }
+  say('Getting roof data…'); let bi; try { bi = await insights(mid ? mid.latitude : g.lat, mid ? mid.longitude : g.lng) } catch (e) { if (!fpLL || batch && LATER.test(e.message)) throw e; bi = {} }
+  const c = mid || bi.center || { latitude: g.lat, longitude: g.lng }, bb = bi.boundingBox;
+  let radius = 30;
+  if (fpLL) radius = Math.min(75, Math.max(20, Math.ceil(reach + 10)));
+  else if (bb && bb.sw && bb.ne) { const dLat = (bb.ne.latitude - bb.sw.latitude) * 111320, dLng = (bb.ne.longitude - bb.sw.longitude) * 111320 * Math.cos(c.latitude * Math.PI / 180); radius = Math.min(60, Math.max(30, Math.ceil(Math.hypot(dLat, dLng) / 2 + 6))) }
+  say('Getting the roof image…');
+  let dl = null, mk = null, rgb = null, dsm = null;
+  try { dl = await layers(c.latitude, c.longitude, radius, batch); if (!dl.maskUrl || !dl.rgbUrl) throw new Error('no image');
+    [mk, rgb, dsm] = await Promise.all([tiff(dl.maskUrl, 'Roof outline', batch), tiff(dl.rgbUrl, 'Roof image', batch), dl.dsmUrl ? tiff(dl.dsmUrl, 'Height map', batch).catch(e => { if (batch && LATER.test(e.message)) throw e; return null }) : null]) }
+  catch (e) { if (batch && LATER.test(e.message) || !fpLL && !(bb && bb.sw && bb.ne)) throw e; mk = null; rgb = blankImage({}, radius) }
+  say('Tracing the roof…');
+  const res = { label: g.label, bi, rgb, mw: mk ? mk.w : rgb.w, center: { lat: c.latitude, lng: c.longitude }, fpWhy };
+  if (fpLL) res.fp = fpLL.map(p => ll2px(p, res));
+  let clipRgb = null, clip = null;
+  if (bb && bb.sw && bb.ne) { const a = ll2px({ lat: bb.sw.latitude, lng: bb.sw.longitude }, res), b2 = ll2px({ lat: bb.ne.latitude, lng: bb.ne.longitude }, res);
+    clipRgb = [Math.min(a[0], b2[0]), Math.min(a[1], b2[1]), Math.max(a[0], b2[0]), Math.max(a[1], b2[1])];
+    if (mk) { const k = mk.w / rgb.w, mg = 1 / mk.px; clip = [clipRgb[0] * k - mg, clipRgb[1] * k - mg, clipRgb[2] * k + mg, clipRgb[3] * k + mg] } }
+  const k = res.mw / rgb.w, o = { mask: mk && mk.bands[0], dsm: mk && dsm ? fit(dsm, mk) : null, w: mk ? mk.w : rgb.w, h: mk ? mk.h : rgb.h, px: mk ? mk.px : rgb.px,
+    detail: $('detail').value, clip: clip || clipRgb, fp: res.fp ? res.fp.map(p => [p[0] * k, p[1] * k]) : null, ga: ((bi.solarPotential || {}).wholeRoofStats || {}).groundAreaMeters2 };
+  const mv = alignShift(o); if (mv) { res.slide = [mv[0] / k, mv[1] / k]; res.fp = res.fp.map(p => [p[0] + res.slide[0], p[1] + res.slide[1]]); o.fp = o.fp.map(p => [p[0] + mv[0], p[1] + mv[1]]) } // line it up first, then see if it's right
+  const pick = chooseOutline(o); let ol = pick.ol; ['kind', 'small', 'cutoff', 'solarPartial', 'heightChecked', 'fpOff', 'fpMiss', 'fpUnseen'].forEach(n => res[n] = pick[n]); res.shadowFt2 = mk ? (pick.dropped || 0) * mk.px * mk.px * M2SQFT : 0;
+  if (!ol && clipRgb) { // force it: Google's building box, sized to Google's roof footprint
+    const P = boxOutline(res, clipRgb); res.forced = mk ? 'box' : 'box-noimage'; res.mw = rgb.w;
+    ol = { px: P, ft: P.map(p => [p[0] * rgb.px * M2FT, p[1] * rgb.px * M2FT]) } }
+  res.ol = ol; res.photo = !!mk; return res;
+}
 async function run(e) {
   e && e.preventDefault(); if (busy) return; const addr = $('addr').value.trim().split(' — ')[0]; if (!addr) return;
   if (!key) return showKey(true);
@@ -1140,34 +1183,7 @@ async function run(e) {
   try {
     status('Finding the address…'); const g = await geocode(addr);
     let fpLL = null, fpWhy = ''; try { fpLL = await footprint(g) } catch (e) { fpWhy = e.name === 'AbortError' ? 'Google took too long' : e.message || 'lookup failed' }
-    let mid = null, reach = 0; // middle of the house and metres from there to its furthest corner
-    if (fpLL) { const la = fpLL.map(p => p.lat), ln = fpLL.map(p => p.lng); mid = { latitude: (Math.min(...la) + Math.max(...la)) / 2, longitude: (Math.min(...ln) + Math.max(...ln)) / 2 };
-      const kx = 111320 * Math.cos(mid.latitude * Math.PI / 180); reach = Math.max(...fpLL.map(p => Math.hypot((p.lng - mid.longitude) * kx, (p.lat - mid.latitude) * 111320))) }
-    status('Getting roof data…'); let bi; try { bi = await insights(mid ? mid.latitude : g.lat, mid ? mid.longitude : g.lng) } catch (e) { if (!fpLL) throw e; bi = {} }
-    const c = mid || bi.center || { latitude: g.lat, longitude: g.lng }, bb = bi.boundingBox;
-    let radius = 30;
-    if (fpLL) radius = Math.min(75, Math.max(20, Math.ceil(reach + 10)));
-    else if (bb && bb.sw && bb.ne) { const dLat = (bb.ne.latitude - bb.sw.latitude) * 111320, dLng = (bb.ne.longitude - bb.sw.longitude) * 111320 * Math.cos(c.latitude * Math.PI / 180); radius = Math.min(60, Math.max(30, Math.ceil(Math.hypot(dLat, dLng) / 2 + 6))) }
-    status('Getting the roof image…');
-    let dl = null, mk = null, rgb = null, dsm = null;
-    try { dl = await layers(c.latitude, c.longitude, radius); if (!dl.maskUrl || !dl.rgbUrl) throw new Error('no image');
-      [mk, rgb, dsm] = await Promise.all([tiff(dl.maskUrl, 'Roof outline'), tiff(dl.rgbUrl, 'Roof image'), dl.dsmUrl ? tiff(dl.dsmUrl, 'Height map').catch(() => null) : null]) }
-    catch (e) { if (!fpLL && !(bb && bb.sw && bb.ne)) throw e; mk = null; rgb = blankImage({}, radius) }
-    status('Tracing the roof…');
-    const res = { label: g.label, bi, rgb, mw: mk ? mk.w : rgb.w, center: { lat: c.latitude, lng: c.longitude }, fpWhy };
-    if (fpLL) res.fp = fpLL.map(p => ll2px(p, res));
-    let clipRgb = null, clip = null;
-    if (bb && bb.sw && bb.ne) { const a = ll2px({ lat: bb.sw.latitude, lng: bb.sw.longitude }, res), b2 = ll2px({ lat: bb.ne.latitude, lng: bb.ne.longitude }, res);
-      clipRgb = [Math.min(a[0], b2[0]), Math.min(a[1], b2[1]), Math.max(a[0], b2[0]), Math.max(a[1], b2[1])];
-      if (mk) { const k = mk.w / rgb.w, mg = 1 / mk.px; clip = [clipRgb[0] * k - mg, clipRgb[1] * k - mg, clipRgb[2] * k + mg, clipRgb[3] * k + mg] } }
-    const k = res.mw / rgb.w, o = { mask: mk && mk.bands[0], dsm: mk && dsm ? fit(dsm, mk) : null, w: mk ? mk.w : rgb.w, h: mk ? mk.h : rgb.h, px: mk ? mk.px : rgb.px,
-      detail: $('detail').value, clip: clip || clipRgb, fp: res.fp ? res.fp.map(p => [p[0] * k, p[1] * k]) : null, ga: ((bi.solarPotential || {}).wholeRoofStats || {}).groundAreaMeters2 };
-    const mv = alignShift(o); if (mv) { res.slide = [mv[0] / k, mv[1] / k]; res.fp = res.fp.map(p => [p[0] + res.slide[0], p[1] + res.slide[1]]); o.fp = o.fp.map(p => [p[0] + mv[0], p[1] + mv[1]]) } // line it up first, then see if it's right
-    const pick = chooseOutline(o); let ol = pick.ol; ['kind', 'small', 'cutoff', 'solarPartial', 'heightChecked', 'fpOff', 'fpMiss', 'fpUnseen'].forEach(n => res[n] = pick[n]); res.shadowFt2 = mk ? (pick.dropped || 0) * mk.px * mk.px * M2SQFT : 0;
-    if (!ol && clipRgb) { // force it: Google's building box, sized to Google's roof footprint
-      const P = boxOutline(res, clipRgb); res.forced = mk ? 'box' : 'box-noimage'; res.mw = rgb.w;
-      ol = { px: P, ft: P.map(p => [p[0] * rgb.px * M2FT, p[1] * rgb.px * M2FT]) } }
-    res.ol = ol;
+    const res = await traceHouse(g, fpLL, fpWhy, status), ol = res.ol;
     const rec = FRESH ? null : await houseGet(res.label); RUN = { t: Date.now(), addr, auto: null };
     $('cvwrap').hidden = false; G.res = null; view = 'photo'; $('cvbox').hidden = false; $('mapbox').hidden = true; ['photo', 'map'].forEach(k => $('v-' + k).setAttribute('aria-pressed', String(k === 'photo'))); setup(res);
     const back = ol && restoreShape(rec, res); if (back) { RUN.restored = true; RUN.auto = rec.auto || null }
@@ -1186,9 +1202,9 @@ async function run(e) {
 // address gets a QUICK measure: address lookup + Google's building outline + Solar building insights. No roof image (Solar Data
 // Layers), so it stays inside Google's free monthly amounts. Walls come from Google's building outline; the roof edge is the
 // outline plus the overhang; gutters are that same roof edge. Each result carries
-// the same ± bands and confidence score as a full measure, capped at 90 because the roof wasn't traced. Results go back only to
+// the same ± bands and confidence score as a full measure, capped at 70 ("check on site") because nobody looked at the roof photo. Results go back only to
 // the window that opened this page. Quick results are not saved to the archive, so they never change the calibration.
-const QUICK_CAP = 90, BATCH_MAX = 10000;
+const QUICK_CAP = 70, BATCH_MAX = 10000, PHOTO_MAX = 950; // PHOTO_MAX: roof photos a month; Google gives 1,000 free
 // Also used on results measured before Dec 22 2026 and still kept on this device, so one file never mixes the two rules.
 const quickEven = r => { const roof = ev(r.roof); return Object.assign({}, r, { wall: ev(r.wall), sf: ev(r.sf), roof, gut: roof, roofSF: ev(r.roofSF), ga: ev(r.ga) }) };
 // One Geocoding call for the address's place, its map pin and its building outline (Geocoding v4 SearchDestinations). If that
@@ -1237,10 +1253,36 @@ async function quickMeasure(addr) {
   if (lfc.k !== 1) E.lf = Math.max(2, LFCAL.after); if (sfc.k !== 1 && SFCAL && SFCAL.on) E.sf = Math.max(3, SFCAL.after);
   const CF = confidence(res, m, E);
   if (CF.score > QUICK_CAP) { CF.score = QUICK_CAP; CF.tier = CF.score >= CUTS.auto ? 'auto' : CF.score >= CUTS.check ? 'check' : 'manual' }
-  CF.why.push('quick measure: roof not traced, gutters counted on every roof edge');
+  CF.why.unshift('not checked against the roof photo');
   const pitch = segs.length ? segs.reduce((t, s) => t + (s.pitchDegrees || 0) * ((s.stats && s.stats.areaMeters2) || 0), 0) / Math.max(1, segs.reduce((t, s) => t + ((s.stats && s.stats.areaMeters2) || 0), 0)) : 0;
   return quickEven({ label: g.label, src, wall: wallLF * lfc.k, wallE: Math.round(E.lf), sf: wallSF * sfc.k, sfE: Math.round(E.sf), roof: roofLF, gutE: Math.round(E.gut),
     roofSF: m.roofSF, ga, rise: pitch ? Math.round(Math.tan(pitch * Math.PI / 180) * 12) : 0, q: q.toLowerCase(), conf: { score: CF.score, tier: CF.tier, why: CF.why.slice(0, 4) } });
+}
+// ---- PHOTO CHECK (Devon, Dec 26 2026: "Redo pre estimates measurements with new rules") ----
+// The same full measure as the Measure button (outline checked against the roof photo and height map, roof measured in the photo where the
+// outline is wrong), for the Prospector's best houses. Each new house costs one roof photo call (Solar Data Layers). Google gives 1,000 of
+// those free a month and then charges, so this stops at PHOTO_MAX and has no button to go past it.
+async function photoMeasure(addr) {
+  let g, fpLL = null; const qp = await quickPlace(addr);
+  if (qp) { g = qp.g; fpLL = qp.fpLL } else { g = await geocode(addr); try { fpLL = await footprint(g) } catch (e) { fpLL = null } }
+  const res = await traceHouse(g, fpLL, '', () => {}, true); if (!res.ol) throw new Error('Google has no building outline here.');
+  const f = res.rgb.px * M2FT, k = res.rgb.w / res.mw, P = res.ol.px.map(p => [p[0] * k, p[1] * k]), W = inset(P, OVER / f), ft = L => L.map(p => [p[0] * f, p[1] * f]); res.P0 = P;
+  const m = { src: 'photo', wallFP: !!(res.fp && !res.fpOff), wallSet: false, edited: false, gut: allGutters(P), roofLF: perim(ft(P)), roofSF: area(ft(P)), wallLF: perim(ft(W)), wallSF: area(ft(W)) };
+  const E = errorBand(res, m), lfc = lfFor(m, res.label), sfc = sfFor(sfSrc(m), res.label);
+  if (lfc.k !== 1) E.lf = Math.max(2, LFCAL.after, E.own); if (sfc.k !== 1 && SFCAL && SFCAL.on) E.sf = Math.max(3, SFCAL.after, 2 * E.own);
+  const CF = confidence(res, m, E), sp = res.bi.solarPotential || {}, segs = sp.roofSegmentStats || [], ar = t => (t.stats && t.stats.areaMeters2) || 0;
+  if (!res.photo) { CF.why.unshift('Google has no roof photo here'); if (CF.score > QUICK_CAP) { CF.score = QUICK_CAP; CF.tier = CF.score >= CUTS.auto ? 'auto' : CF.score >= CUTS.check ? 'check' : 'manual' } }
+  const pitch = segs.length ? segs.reduce((t, x) => t + (x.pitchDegrees || 0) * ar(x), 0) / Math.max(1, segs.reduce((t, x) => t + ar(x), 0)) : 0;
+  return quickEven({ label: res.label, src: res.forced ? 'box' : res.kind === 'trace' || res.kind === 'whole' ? 'photo' : 'outline', [res.photo ? 'ph' : 'np']: 1, off: res.fpOff ? 1 : 0,
+    wall: m.wallLF * lfc.k, wallE: Math.round(E.lf), sf: m.wallSF * sfc.k, sfE: Math.round(E.sf), roof: m.roofLF, gutE: Math.round(E.gut), roofSF: m.roofSF,
+    ga: res.solarPartial ? 0 : ((sp.wholeRoofStats || {}).groundAreaMeters2 || 0) * M2SQFT, rise: pitch ? Math.round(Math.tan(pitch * Math.PI / 180) * 12) : 0, q: (res.bi.imageryQuality || '').toLowerCase(),
+    conf: { score: CF.score, tier: CF.tier, why: CF.why.concat(E.why.filter(w => w[0] >= 5).map(w => w[1])).slice(0, 5) } });
+}
+// Roof photos asked for on this device this month. The count in am-gcount only began Dec 21 2026; the saved answers go back 30 days, so the higher one counts.
+async function photoCount() {
+  const ks = (await idb('net', 'readonly', s => s.getAllKeys()) || []).filter(k => /dataLayers/.test(k)); let n = 0;
+  for (const k of ks) { const v = await idb('net', 'readonly', s => s.get(k)); if (v && gmonth(v.t) === gmonth()) n++ }
+  const c = gcounts(); if (n > (c.dl || 0)) { c.dl = n; try { localStorage.setItem(GCK, JSON.stringify(c)) } catch (e) {} } return gcounts().dl || 0;
 }
 // The list arrives in the link (#pre=…), deflated and base64url, in parts of at most ~30,000 characters because Safari refuses
 // very long addresses. The part after # never leaves the browser. Parts are kept on this device until all have arrived.
@@ -1249,7 +1291,13 @@ const BQK = 'am-bq', PREK = 'am-pre', PRE_DAYS = 30;
 const preKey = a => String(a || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); // same as the Prospector's address key
 function preAll() { try { const o = JSON.parse(localStorage.getItem(PREK)); return o && typeof o === 'object' ? o : {} } catch (e) { return {} } }
 let PRE = null; const preMap = () => PRE || (PRE = preAll());
-let preSaveT = 0; function preSave() { clearTimeout(preSaveT); preSaveT = setTimeout(() => { try { localStorage.setItem(PREK, JSON.stringify(preMap())) } catch (e) { batchSay('This browser is out of room to keep more results. Tap Save results for the Prospector now.', true) } }, 400) }
+let preSaveT = 0; function preSave() { clearTimeout(preSaveT); preSaveT = setTimeout(preKeep, 400) }
+function preKeep() {
+  const P = preMap(), put = () => { try { localStorage.setItem(PREK, JSON.stringify(P)); return true } catch (e) { return false } }; clearTimeout(preSaveT); if (put()) return true;
+  if (BATCH.photo) { const now = new Set(BATCH.items.map(it => preKey(it.a))); for (const k in P) if (!now.has(k) && !(P[k].r && P[k].r.ph)) delete P[k]; if (put()) return true } // quick results of other houses can be measured again for nothing
+  BATCH.full = true; batchSay('This browser is out of room to keep more results. Tap Save results for the Prospector now.', true); return false }
+// does this saved result answer the list on screen? A photo check needs a photo result (or a try that found no photo); a quick one doesn't count
+const mine = r => !!r && !!(r.ok ? !BATCH.photo || r.r && (r.r.ph || r.r.np) : r.final && (!BATCH.photo || r.ph));
 function bqGet() { try { const o = JSON.parse(localStorage.getItem(BQK)); return o && o.id ? o : null } catch (e) { return null } }
 function bqSet(o) { try { localStorage.setItem(BQK, JSON.stringify(o)); return true } catch (e) { return false } }
 async function unpackList(b64) {
@@ -1258,79 +1306,85 @@ async function unpackList(b64) {
   return txt.split('\n').map(a => a.replace(/\s+/g, ' ').trim().slice(0, 200)).filter(a => a && /\d/.test(a));
 }
 function batchLoad() { // the full list, once every part is here
-  const q = bqGet(); if (!q) { BATCH.items = []; return }
+  const q = bqGet(); if (!q) { BATCH.items = []; return } BATCH.photo = !!q.ph;
   const got = Object.keys(q.parts || {}).length; BATCH.parts = { got, n: q.n }; if (got < q.n) { BATCH.items = []; return }
   const seen = new Set(), items = []; for (let i = 1; i <= q.n; i++) for (const a of q.parts[i] || []) { const k = preKey(a); if (k && !seen.has(k)) { seen.add(k); items.push({ a }) } }
-  BATCH.items = items.slice(0, BATCH_MAX); const P = preMap(), fresh = it => { const r = P[preKey(it.a)]; return r && Date.now() - r.t < PRE_DAYS * DAY && (r.ok || r.final) };
+  BATCH.items = items.slice(0, BATCH_MAX); const P = preMap(), fresh = it => { const r = P[preKey(it.a)]; return mine(r) && Date.now() - r.t < PRE_DAYS * DAY };
   BATCH.todo = BATCH.items.filter(it => !fresh(it)); BATCH.i = 0; BATCH.done = BATCH.items.length - BATCH.todo.length;
 }
-function batchCounts() { const P = preMap(); let ok = 0, bad = 0; for (const it of BATCH.items) { const r = P[preKey(it.a)]; if (r) { if (r.ok) ok++; else if (r.final) bad++ } } BATCH.ok = ok; BATCH.bad = bad }
+function batchCounts() { const P = preMap(); let ok = 0, bad = 0; for (const it of BATCH.items) { const r = P[preKey(it.a)]; if (mine(r)) { if (r.ok) ok++; else bad++ } } BATCH.ok = ok; BATCH.bad = bad }
 function batchDraw() {
   const box = $('batchbox'); if (!box) return; box.hidden = !BATCH.on; if (!BATCH.on) return; batchCounts();
-  const n = BATCH.items.length, c = gcounts(), todo = (BATCH.todo || []).length - BATCH.i, left = k => Math.max(0, GFREE[k] - (c[k] || 0)), fits = Math.min(left('geo'), left('bi'));
+  const n = BATCH.items.length, c = gcounts(), todo = (BATCH.todo || []).length - BATCH.i, left = k => Math.max(0, GFREE[k] - (c[k] || 0)), fits = Math.min(left('geo'), left('bi')), ph = BATCH.photo, pics = Math.max(0, PHOTO_MAX - (c.dl || 0)), can = !ph || pics > 0;
   const P = BATCH.parts || { got: 0, n: 0 };
-  box.innerHTML = '<h2>Pre-estimate ' + (n ? n.toLocaleString('en-US') + ' address' + (n === 1 ? '' : 'es') : 'from the Prospector') + '</h2>' +
+  box.innerHTML = '<h2>' + (ph ? 'Photo check ' : 'Pre-estimate ') + (n ? n.toLocaleString('en-US') + ' address' + (n === 1 ? '' : 'es') : 'from the Prospector') + '</h2>' +
     (P.n && P.got < P.n ? '<p class="hint"><b>Part ' + P.got + ' of ' + P.n + ' received.</b> Go back to the Prospector and tap <b>Send part ' + (P.got + 1) + '</b>. The parts are kept on this device until all ' + P.n + ' are here.</p>' :
+      n && ph ? '<p class="hint">Each house gets the full measure: Google\'s outline is checked against the roof photo, and the roof in the photo is measured where the outline is wrong. Best houses go first.</p>' +
+        '<p class="hint"><b>Roof photos this month: ' + (c.dl || 0).toLocaleString('en-US') + ' of ' + PHOTO_MAX + '.</b> Google gives 1,000 free. This stops at ' + PHOTO_MAX + ', so it adds no cost. It only sees photos asked for on this device. ' +
+        (todo > 0 ? pics < todo ? pics > 0 ? 'About ' + pics.toLocaleString('en-US') + ' houses fit now; the rest wait for the 1st.' : 'No more until the 1st.' : 'All of these fit.' : '') + (todo > 0 && can ? ' Keep this page open with the screen on.' : '') + '</p>' :
       n ? '<p class="hint">Quick measure: one address + building outline lookup and one roof data lookup per new address, no roof image; addresses measured here in the last 30 days are reused for free' + (BATCH.done && !BATCH.running && BATCH.i === 0 ? ' (' + BATCH.done.toLocaleString('en-US') + ' already done)' : '') + '.</p>' +
         '<p class="hint">Google calls from this device this month: ' + ['geo', 'bi'].map(k => ({ geo: 'address and outline lookups (Geocoding)', bi: 'roof data (Solar)' })[k] + ' ' + (c[k] || 0).toLocaleString('en-US') + ' of ' + GFREE[k].toLocaleString('en-US') + ' free').join(', ') + '. ' +
         (todo > 0 ? (fits < todo ? '<b>About ' + fits.toLocaleString('en-US') + ' more new addresses fit in this month\'s free amount; it pauses there.</b>' : 'This fits in this month\'s free amount.') + ' Keep this page open with the screen on.' : '') + '</p>' : '<p class="hint">Tap Pre-estimate all in the Prospector to send its addresses here.</p>') +
     (n ? '<p class="bprog"><progress max="' + n + '" value="' + BATCH.done + '"></progress> ' + BATCH.done.toLocaleString('en-US') + ' of ' + n.toLocaleString('en-US') + ' · ' + BATCH.ok.toLocaleString('en-US') + ' measured · ' + BATCH.bad.toLocaleString('en-US') + ' with no data</p>' : '') +
     (BATCH.why ? '<p class="status' + (BATCH.why.bad ? ' bad' : '') + '">' + esc(BATCH.why.t) + '</p>' : '') +
-    '<div class="row">' + (BATCH.running ? '<button type="button" id="bstop">Stop</button>' : n && todo > 0 ? '<button type="button" class="pri" id="bgo">' + (BATCH.i || BATCH.done ? 'Continue' : 'Start') + '</button>' : '') +
-    (n && BATCH.ok + BATCH.bad && !BATCH.running ? '<button type="button" ' + (todo > 0 ? '' : 'class="pri" ') + 'id="bsave">Save results for the Prospector</button>' : '') + (!BATCH.running ? '<button type="button" id="bclose">Close this list</button>' : '') + '</div>' +
+    '<div class="row">' + (BATCH.running ? '<button type="button" id="bstop">Stop</button>' : n && todo > 0 && can ? '<button type="button" class="pri" id="bgo">' + (BATCH.i || BATCH.done ? 'Continue' : 'Start') + '</button>' : '') +
+    (n && BATCH.ok + BATCH.bad && !BATCH.running ? '<button type="button" ' + (todo > 0 && can ? '' : 'class="pri" ') + 'id="bsave">Save results for the Prospector</button>' : '') + (!BATCH.running ? '<button type="button" id="bclose">Close this list</button>' : '') + '</div>' +
     (n && BATCH.ok + BATCH.bad && !BATCH.running ? '<p class="hint">Then in the Prospector: Sell › Pre-estimates › <b>Load results</b>, and pick the file (it\'s in Downloads).</p>' : '');
   const go = $('bgo'), st = $('bstop'), sv = $('bsave'); if (go) go.onclick = () => batchRun(!!(BATCH.why && BATCH.why.over)); if (st) st.onclick = () => { BATCH.stop = true; st.disabled = true; st.textContent = 'Stopping…' }; if (sv) sv.onclick = preDownload; const cl = $('bclose'); if (cl) cl.onclick = () => { try { localStorage.removeItem(BQK) } catch (e) {} BATCH.on = false; BATCH.items = []; BATCH.todo = []; BATCH.parts = null; batchDraw(); status('List closed. Results measured so far stay on this device for 30 days.') };
 }
 function batchSay(t, bad, over) { BATCH.why = t ? { t, bad: !!bad, over: !!over } : '' }
 function preFile() { // one file for the Prospector: what it needs to price each address, nothing else
   const P = preMap(), items = [];
-  for (const it of BATCH.items) { const r = P[preKey(it.a)]; if (!r || !(r.ok || r.final)) continue;
+  for (const it of BATCH.items) { const r = P[preKey(it.a)]; if (!mine(r)) continue;
     items.push(r.ok ? Object.assign({ a: it.a }, quickEven(r.r), { t: r.t }) : { a: it.a, t: r.t, err: r.err || 'no data' }) }
   return { type: 'magic-measure-pre', v: 1, made: new Date().toISOString(), cuts: CUTS, items };
 }
 function preDownload() {
   const f = preFile(); if (!f.items.length) { batchSay('Nothing measured yet.'); batchDraw(); return }
-  const d = new Date(), name = 'pre-estimates-' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + '.json';
+  const d = new Date(), name = (BATCH.photo ? 'photo-check-' : 'pre-estimates-') + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + '.json';
   const url = URL.createObjectURL(new Blob([JSON.stringify(f)], { type: 'application/json' })), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
   batchSay('Saved ' + name + ' (' + f.items.length.toLocaleString('en-US') + ' addresses). In the Prospector: Sell › Pre-estimates › Load results.'); batchDraw();
 }
 async function batchRun(overFree) {
   if (BATCH.running || !BATCH.items.length) return; if (!key) { showKey(true); status('Save your Google key, then tap Start.'); return }
-  BATCH.running = true; BATCH.stop = false; batchSay('Measuring…'); let lock = null; try { lock = await navigator.wakeLock.request('screen') } catch (e) {}
+  const photo = BATCH.photo; if (photo) overFree = false; BATCH.running = true; BATCH.stop = BATCH.full = false; batchSay('Measuring…'); let lock = null; try { lock = await navigator.wakeLock.request('screen') } catch (e) {}
   batchDraw();
-  let fatal = '', over = '', sayAt = 0; const P = preMap();
+  let fatal = '', over = '', sayAt = 0, fly = 0; const P = preMap(); if (photo) await photoCount();
   const one = async it => {
     for (let tryN = 0; tryN < 3; tryN++) {
-      try { const r = await quickMeasure(it.a); P[preKey(it.a)] = { ok: 1, t: Date.now(), r }; preSave(); return }
+      try { const r = await (photo ? photoMeasure : quickMeasure)(it.a); P[preKey(it.a)] = { ok: 1, t: Date.now(), r }; preSave(); return }
       catch (e) { const msg = String(e && e.message || e);
         if (/key was refused/.test(msg)) { fatal = msg; BATCH.i--; return false }
-        if (/failed \(429\)|RESOURCE_EXHAUSTED|network error|took too long/.test(msg) && tryN < 2) { await new Promise(r => setTimeout(r, 15000 * (tryN + 1))); continue }
+        if (/failed \((429|5\d\d)\)|RESOURCE_EXHAUSTED|network error|took too long/.test(msg) && tryN < 2) { await new Promise(r => setTimeout(r, 15000 * (tryN + 1))); continue }
         if (/network error/.test(msg)) { fatal = 'No connection. Tap Continue when you\'re back online.'; BATCH.i--; return false }
-        P[preKey(it.a)] = { ok: 0, final: 1, t: Date.now(), err: msg.slice(0, 160) }; preSave(); return }
+        if (photo && LATER.test(msg)) { fatal = 'Google isn\'t answering right now. Tap Continue in a few minutes.'; BATCH.i--; return false }
+        const had = P[preKey(it.a)]; if (!(photo && had && had.ok)) P[preKey(it.a)] = { ok: 0, final: 1, t: Date.now(), err: msg.slice(0, 160), ph: photo ? 1 : 0 }; else P[preKey(it.a)] = Object.assign({}, had, { r: Object.assign({}, had.r, { np: 1 }) }); preSave(); return }
     }
   };
   const worker = async () => {
-    while (!BATCH.stop && !fatal && !over && BATCH.i < BATCH.todo.length) {
+    while (!BATCH.stop && !BATCH.full && !fatal && !over && BATCH.i < BATCH.todo.length) {
       const c = gcounts(); if (!overFree && ['geo', 'bi'].some(k => (c[k] || 0) >= GFREE[k] - 50)) { over = 'Paused to stay inside Google\'s free monthly amount (' + GFREE.bi.toLocaleString('en-US') + ' of each kind of call). Save results now, or tap Continue to go past it; Google then bills your account.'; break }
-      const it = BATCH.todo[BATCH.i++]; if (await one(it) !== false) BATCH.done++;
+      if (photo && fly && (c.dl || 0) < PHOTO_MAX && (c.dl || 0) + fly >= PHOTO_MAX) { await new Promise(r => setTimeout(r, 200)); continue } // the last free photo may be on its way
+      if (photo && (c.dl || 0) >= PHOTO_MAX) { over = 'Stopped at ' + PHOTO_MAX + ' roof photos for this month, inside Google\'s free 1,000. Save results now. The rest of the list can go on the 1st.'; break }
+      const it = BATCH.todo[BATCH.i++]; fly++; let done; try { done = await one(it) } finally { fly-- } if (done !== false) BATCH.done++;
       if (Date.now() - sayAt > 700) { sayAt = Date.now(); batchSay('Measuring… ' + BATCH.done.toLocaleString('en-US') + ' of ' + BATCH.items.length.toLocaleString('en-US')); batchDraw() }
     }
   };
-  try { await Promise.all([worker(), worker(), worker()]) }
-  finally { BATCH.running = false; clearTimeout(preSaveT); try { localStorage.setItem(PREK, JSON.stringify(P)) } catch (e) {} try { lock && lock.release() } catch (e) {}
+  try { await Promise.all(photo ? [worker(), worker()] : [worker(), worker(), worker()]) }
+  finally { BATCH.running = false; const kept = preKeep(); try { lock && lock.release() } catch (e) {}
     batchCounts(); const end = BATCH.i >= BATCH.todo.length;
-    batchSay(fatal || over || (BATCH.stop && !end ? 'Stopped. Tap Continue to pick up where it left off, or save what\'s done.' : end ? 'Done: ' + BATCH.ok.toLocaleString('en-US') + ' measured, ' + BATCH.bad.toLocaleString('en-US') + ' with no data. Tap Save results for the Prospector.' : ''), !!fatal, !!over);
-    batchDraw(); if (end && !fatal) preDownload() }
+    if (kept) batchSay(fatal || over || (BATCH.stop && !end ? 'Stopped. Tap Continue to pick up where it left off, or save what\'s done.' : end ? 'Done: ' + BATCH.ok.toLocaleString('en-US') + ' measured, ' + BATCH.bad.toLocaleString('en-US') + ' with no data. Tap Save results for the Prospector.' : ''), !!fatal, !!over && !photo);
+    batchDraw(); if ((end || photo && over) && !fatal) preDownload() }
 }
-async function batchFromLink(m) { // m: [, b64, part, of, id]
+async function batchFromLink(m) { // m: [, b64, part, of, id, photo check]
   BATCH.on = true; const part = +m[2], n = +m[3], id = m[4];
-  let list = []; try { list = await unpackList(m[1]) } catch (e) { batchSay('That part of the list could not be read. Tap Pre-estimate all in the Prospector again.', true); batchDraw(); return }
-  let q = bqGet(); if (!q || q.id !== id || q.n !== n) q = { id, n, parts: {} }; q.parts[part] = list;
+  let list = []; try { list = await unpackList(m[1]) } catch (e) { batchSay('That part of the list could not be read. Send it from the Prospector again.', true); batchDraw(); return }
+  let q = bqGet(); if (!q || q.id !== id || q.n !== n) q = { id, n, parts: {}, ph: m[5] ? 1 : 0 }; q.parts[part] = list;
   if (!bqSet(q)) { batchSay('This browser is out of room for the list.', true); batchDraw(); return }
   batchLoad(); batchSay(BATCH.items.length ? 'List ready: ' + BATCH.items.length.toLocaleString('en-US') + ' addresses. ' + (key ? 'Tap Start.' : 'Save your Google key, then tap Start.') : ''); batchDraw();
   status(BATCH.items.length ? 'The Prospector\'s list is here.' : 'Part ' + part + ' of ' + n + ' received.');
 }
-window.__am.quickMeasure = quickMeasure; window.__am.gcounts = gcounts; window.__am.preFile = preFile; Object.defineProperty(window.__am, 'BATCH', { get: () => BATCH });
+window.__am.quickMeasure = quickMeasure; window.__am.photoMeasure = photoMeasure; window.__am.photoCount = photoCount; window.__am.gcounts = gcounts; window.__am.preFile = preFile; Object.defineProperty(window.__am, 'BATCH', { get: () => BATCH });
 $('f').addEventListener('submit', run);
 $('keyf').addEventListener('submit', e => { e.preventDefault(); const v = $('keyin').value.trim(); if (!v) return; key = v; try { localStorage.setItem(KEYK, v) } catch (x) {} $('keyin').value = ''; showKey(false); status('Key saved on this device.') });
 ['move', 'gut', 'meas'].forEach(k => $('m-' + k).onclick = () => setMode(mode === k ? '' : k));
@@ -1362,7 +1416,7 @@ showKey(!key);
 // Opened from the Prospector's "Magic Measure" button: the address rides in the #fragment, which browsers never send
 // to any server. Read it, wipe it from the address bar and history, then measure.
 const fromLink = () => {
-  const pm = /^#pre=([A-Za-z0-9_-]+)&p=(\d{1,2})\/(\d{1,2})&id=([a-z0-9]{1,16})$/.exec(location.hash);
+  const pm = /^#pre=([A-Za-z0-9_-]+)&p=(\d{1,2})\/(\d{1,2})&id=([a-z0-9]{1,16})(&photo=1)?$/.exec(location.hash);
   if (pm) { try { history.replaceState(null, '', location.pathname + location.search) } catch (e) {} if (+pm[2] >= 1 && +pm[2] <= +pm[3]) batchFromLink(pm); return }
   const m = /^#a=([^&]+)(&ret=1)?$/.exec(location.hash); if (!m) return; RET = !!m[2]; let a = ''; try { a = decodeURIComponent(m[1].replace(/\+/g, ' ')) } catch (e) {}
   try { history.replaceState(null, '', location.pathname + location.search) } catch (e) {}
