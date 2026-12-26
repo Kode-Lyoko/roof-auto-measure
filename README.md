@@ -18,7 +18,9 @@ Google draws that outline from its map, not from the photo, and on some houses i
 - **A neighbor's roof** isn't traced. Roof past the outline counts as this house's only if it ends within 16 ft.
 - **Ragged edges:** the roof edge is drawn as straight sides along the building, so a ragged roof image doesn't add feet. Jogs under 1.3 ft are left out on Fine detail, 2.3 ft on Normal and 4 ft on Rough.
 
-With no height map, nothing is checked. A pre-estimate has no photo, so it can't see a wrong outline either.
+With no usable height map the roof image alone decides: what lies outside the roof's own rectangle is not roof. A tree can fool that, so the score stops at 70 and says so. Where trees hide over a fifth of the house and nothing shows the outline is wrong, the outline is used, the score stops at 70 and the page gives the reason. A pre-estimate has no photo, so it can't see a wrong outline either.
+
+The version that measured a house is shown behind its score. When `app.js` changes, change `VER` in it and `?v=` in `index.html` together, so phones don't keep running the old file.
 
 Tests: `python3 test/partial_building.py`, `python3 test/photo_roof.py` (they fake Google, no key needed).
 
@@ -50,7 +52,7 @@ Open **Address book** and load the report files you use in the Prospector (.xlsx
 
 Every measurement is saved in the browser's IndexedDB on this device (database `magic-measure`):
 
-- `houses`: one record per address with Google's first numbers ("auto"), the latest numbers and outline after your fixes ("final"), up to 20 past runs, and the on-site numbers you enter (structure LF, gutter LF, attic and basement/crawl sq ft, foundation, stories, gutter edges checked). Measuring the same address again reopens your outline if you changed it; one you never changed is measured again. Where Google's outline is wrong, only an outline whose corners or walls you fixed comes back. Tick "Ask Google again" to start over.
+- `houses`: one record per address with Google's first numbers ("auto"), the latest numbers and outline after your fixes ("final"), up to 20 past runs, and the on-site numbers you enter (structure LF, gutter LF, attic and basement/crawl sq ft, foundation, stories, gutter edges checked). Measuring the same address again reopens your outline if you changed it; one you never changed is measured again. Where Google's outline is wrong, only what you fixed by hand comes back: the roof corners, or the walls if you really traced them. Tick "Ask Google again" to start over.
 - `net`: Google's raw answers (address lookup, building outline, Solar roof data and images), reused so a repeat measure needs no Google calls. Google's Maps Platform terms allow caching these for at most 30 days, so they are deleted after 30 days. A saved outline you never fixed is dropped after 30 days too, but its numbers are kept.
 
 Attic sq ft is Google's: the Google sq ft you typed for the house, else Google's roof size. With no Google size, or one far off the outline (another part of the building, or a neighbor too), it is the structure sq ft. It is in the copied text, where The Inspector reads it for attic prices. Test: `python3 test/attic_sqft.py`.
@@ -75,7 +77,7 @@ Every measurement gets a score from 0 to 100 and a tier:
 - **Check on site** (55–79): fill, but verify one wall before quoting.
 - **Measure by hand** (below 55): the graph does not fill; do not quote.
 
-The score starts at 100 minus twice the structure error band, then known problems cap it: only part of the house outlined (20), roof not traced (40), building outline doesn't match the photo (40, or 70 when the roof in the photo was measured instead), roof past Google's box (55), walls estimated from the overhang guess (60, or 85 once calibrated on your houses). Hand-fixing the outline clears all but the last.
+The score starts at 100 minus twice the structure error band, then known problems cap it: only part of the house outlined (20), roof not traced (40), building outline doesn't match the photo (40, or 70 when the roof in the photo was measured instead), part of the roof not visible in the photo (70), roof past Google's box (55), walls estimated from the overhang guess (60, or 85 once calibrated on your houses). Hand-fixing the outline clears all but the last.
 
 The score is shown on the results card, written as a `Confidence:` line in "Copy for the notes", and sent as `conf` in the `MM-SHAPE` line of "Copy for the graph". Each saved house keeps its score. Once 8 houses have a score and an on-site structure LF, the accuracy report shows each tier's real miss and offers "Use suggested cut-offs" (saved on this device only).
 
