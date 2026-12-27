@@ -34,7 +34,7 @@ The roof edge isn't drawn over the house. It shows in yellow while Fix corners, 
 
 ## Even numbers
 
-Every measurement shown, copied or saved for the Prospector is an even number: LF and sq ft go up to the next even number, and the lengths written on single sides (and the Measure tool) go to the nearest even foot. On-site numbers you type stay as typed, and the archive keeps the exact numbers so the matching below still learns from them. The outlines in "Copy for the graph" are exact too. Test: `python3 test/even_gutters.py`.
+Every measurement shown, copied or saved for the Prospector is the **low end of its likely range** (Devon, Dec 26 2026), and the full range is shown next to it. The lengths written on the outline are as drawn, and the archive keeps the measurement itself so calibration still works. Numbers you type are never lowered. Every number is also an even number: LF and sq ft go up to the next even number, and the lengths written on single sides (and the Measure tool) go to the nearest even foot. On-site numbers you type stay as typed, and the archive keeps the exact numbers so the matching below still learns from them. The outlines in "Copy for the graph" are exact too. Test: `python3 test/even_gutters.py`.
 
 ## Live map (Satellite + Map)
 

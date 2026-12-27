@@ -125,7 +125,7 @@ function ratio(kind, found, stories, skipK) { // kind: attic | base. Median of y
 // size, or it is far off the outline (it covers another part, or a neighbor too), the structure sq ft is used. 1.3 is the usual outline-to-roof-size
 // gap, the same check The Inspector uses.
 function atticEst(typed, ga, roofSF, structSF) {
-  if (typed > 0) return { v: typed, why: 'Google sq ft you typed' };
+  if (typed > 0) return { v: typed, typed: true, why: 'Google sq ft you typed' };
   const r = ga > 0 && roofSF > 0 ? roofSF / ga / 1.3 : 0;
   return r && Math.max(r, 1 / r) <= 1.6 ? { v: ga, why: 'Google\'s roof size' } : { v: structSF, why: 'structure sq ft, ' + (ga > 0 ? 'Google\'s roof size doesn\'t match this house' : 'no Google roof size here') };
 }
@@ -137,10 +137,10 @@ function actHTML(L) {
   const h = curHouse(), a = Object.assign({}, h && h.actual || {}, ACTD[houseKey(L.label)] || {}), t = tests().find(x => x.label === L.label), v = k => a[k] != null && a[k] !== '' ? esc(a[k]) : '';
   const hand = a.structLF != null ? a.structLF : t ? t.hand : '', num = (id, lab, ph, val) => '<label class="act"><span>' + lab + '</span><input id="' + id + '" type="number" inputmode="decimal" min="0" step="any" placeholder="' + ph + '" value="' + esc(val) + '"></label>';
   return '<div class="card test"><h2>On-site numbers (what you actually measured)</h2><p class="hint">Fill in what you have after the inspection; leave the rest blank. These are what Magic Measure learns from.</p>' +
-    '<div class="actg">' + num('hand', 'Structure LF', 'e.g. 148', hand) + num('a-gut', 'Gutter LF', nE(L.gutLF), v('gutLF')) +
+    '<div class="actg">' + num('hand', 'Structure LF', 'e.g. 148', hand) + num('a-gut', 'Gutter LF', nE(L.low.gut), v('gutLF')) +
     '<label class="act"><span>Foundation</span><select id="a-found"><option value="">Not set</option>' + Object.keys(FOUND).map(k => '<option value="' + k + '"' + (a.found === k ? ' selected' : '') + '>' + FOUND[k] + '</option>').join('') + '</select></label>' +
     '<label class="act"><span>Stories</span><select id="a-st"><option value="">Not set</option>' + ['1', '1.5', '2', '2.5', '3'].map(k => '<option' + (String(a.stories) === k ? ' selected' : '') + '>' + k + '</option>').join('') + '</select></label>' +
-    num('a-gsf', 'Google sq ft (structure)', 'Google Earth / Maps', v('googleSF')) + num('a-attic', 'Attic sq ft', nE(L.atticSF || 0), v('atticSF')) + num('a-base', 'Basement / crawl sq ft', L.baseSF ? nE(L.baseSF) : '', v('baseSF')) + '</div>' +
+    num('a-gsf', 'Google sq ft (structure)', 'Google Earth / Maps', v('googleSF')) + num('a-attic', 'Attic sq ft', nE(L.low.attic), v('atticSF')) + num('a-base', 'Basement / crawl sq ft', L.baseSF ? nE(L.low.base) : '', v('baseSF')) + '</div>' +
     '<label class="hint chk"><input type="checkbox" id="a-gutok"' + (a.gutOK ? ' checked' : '') + '> Gutter edges on the outline match the house (checked on site)</label>' +
     '<div class="row"><button class="pri" id="savetest">Save on-site numbers</button></div><p id="diff" class="hint" aria-live="polite"></p><div id="tests"></div></div>';
 }
@@ -189,7 +189,7 @@ function showArchive() {
   const fx = ARCH.filter(h => h.auto && h.final && h.auto.wallLF > 0 && Math.abs(h.final.wallLF - h.auto.wallLF) > 0.5);
   $('archstat').textContent = ARCH.length ? (fx.length ? 'Your fixes changed structure LF on ' + fx.length + ' of ' + ARCH.length + ' houses, by ' + (fx.reduce((t, h) => t + Math.abs(h.final.wallLF - h.auto.wallLF) / h.auto.wallLF * 100, 0) / fx.length).toFixed(1) + '% on average.' : 'No hand fixes yet.') + (CAL && CAL.map ? ' Calibration also uses ' + CAL.map + ' house' + (CAL.map > 1 ? 's' : '') + ' with walls traced on the map.' : '') : '';
   if ($('archacc')) $('archacc').innerHTML = accHTML() + tierHTML() + '<p class="hint">' + esc(sfCalLine()) + (lfCalLine() ? ' ' + esc(lfCalLine()) : '') + '</p>';
-  el.innerHTML = ARCH.slice(0, 60).map((h, i) => { const f = h.final || {}; return '<tr><td><button type="button" class="lnk" data-arch="' + i + '">' + esc(h.label) + '</button><small>' + esc(dstr(h.updated)) + (f.wallSet ? ' · walls traced' : '') + (h.hand ? ' · your ' + n0(h.hand) + ' LF' : '') + '</small></td><td>' + nE(f.wallLF || 0) + ' LF</td></tr>' }).join('');
+  el.innerHTML = ARCH.slice(0, 60).map((h, i) => { const f = h.final || {}; return '<tr><td><button type="button" class="lnk" data-arch="' + i + '">' + esc(h.label) + '</button><small>' + esc(dstr(h.updated)) + (f.wallSet ? ' · walls traced' : '') + (h.hand ? ' · your ' + n0(h.hand) + ' LF' : '') + '</small></td><td>' + nE(low(f.wallLFg || f.wallLF, (f.E || {}).lf || 0)) + ' LF</td></tr>' }).join('');
 }
 function exportArchive() {
   const blob = new Blob([JSON.stringify({ app: 'magic-measure-archive', v: 1, saved: new Date().toISOString(), houses: ARCH }, null, 1)], { type: 'application/json' });
@@ -650,7 +650,6 @@ function report0() {
   const { roofLF, roofSF, wallLF, wallSF, sides, edited } = m;
   const gutLF = sides.reduce((t, L, i) => t + (m.gut[i] !== false ? L : 0), 0), noGut = sides.filter((L, i) => m.gut[i] === false).length;
   let runs = 0; sides.forEach((L, i) => { if (m.gut[i] !== false && m.gut[(i - 1 + sides.length) % sides.length] === false) runs++ }); if (!runs && gutLF > 0) runs = 1;
-  const spouts = gutLF > 0 ? Math.max(runs, Math.ceil(gutLF / 35)) : 0;
   const sp = res.bi.solarPotential || {}, whole = sp.wholeRoofStats || {}, segs = sp.roofSegmentStats || [];
   const pitch = segs.length ? segs.reduce((t, s) => t + (s.pitchDegrees || 0) * ((s.stats && s.stats.areaMeters2) || 0), 0) / Math.max(1, segs.reduce((t, s) => t + ((s.stats && s.stats.areaMeters2) || 0), 0)) : 0;
   const part = res.solarPartial, slopeSF = part ? (pitch ? roofSF / Math.cos(pitch * Math.PI / 180) : 0) : (whole.areaMeters2 || 0) * M2SQFT, groundSF = part ? 0 : (whole.groundAreaMeters2 || 0) * M2SQFT; // Solar's totals are only for its piece
@@ -661,8 +660,9 @@ function report0() {
   if ($('hand') && last && last.label === res.label) ACTD[houseKey(res.label)] = readAct(); // keep what's typed while the outline changes
   const hk0 = houseKey(res.label), ch = ARCH.find(h => h.k === hk0); if (!(hk0 in BPCT) && ch && ch.basePct) BPCT[hk0] = ch.basePct;
   const fe = footEst(wallSF, Object.assign({}, ch && ch.actual || {}, ACTD[hk0] || {}), hk0, BPCT[hk0] || 0), at = atticEst(+(ch && ch.actual || {}).googleSF || 0, groundSF, roofSF, wallSFg);
-  const CF = confidence(res, m, E);
+  const CF = confidence(res, m, E), spouts = gutLF > 0 ? Math.max(runs, Math.ceil(low(gutLF, E.gut) / 35)) : 0;
   last = { conf: CF, atticSF: at.v, atticWhy: at.why, baseSF: fe.base, E, forced: res.forced, spouts, label: res.label, src: m.src, wallSet: !!m.wallSet, wallFP: !!m.wallFP, small: res.small, roofLF, gutLF, noGut, roofSF, wallLF, lfK: lfc.k, wallLFg, wallSF, wallSFg, sfK: sfc.k, sfWhy: sfc.why, slopeSF, groundSF, pitch, rise, segs: segs.length, date: res.bi.imageryDate, q: res.bi.imageryQuality, sides, edited };
+  const lo = last.low = { gut: low(gutLF, E.gut), roof: low(roofLF, E.gut), wall: low(wallLFg, E.lf), sf: low(wallSFg, E.sf), roofSF: low(roofSF, E.sf), attic: at.typed ? at.v : low(at.v, E.sf), base: low(fe.base, E.sf) };
   const d = last.date ? [last.date.month, last.date.day, last.date.year].filter(Boolean).join('/') : '';
   $('lines').textContent = 'Yellow: ' + (m.edited ? 'the roof edge you fixed (it started as ' : '') + (res.fpOff ? 'the roof in the satellite picture; Google\'s map outline didn\'t fit' : res.kind === 'footprint' || res.forced ? 'Google\'s map outline, because ' + (res.noPhoto || 'the roof couldn\'t be checked in the satellite picture') : 'the roof in the satellite picture') + (m.edited ? ')' : '') + '. White: ' + (m.wallSet ? 'walls you moved' : 'walls, ' + OVER + ' ft inside it') + '. Version ' + VER + '.';
   $('out').innerHTML =
@@ -671,15 +671,15 @@ function report0() {
       res.forced ? '<p class="warn">Forced estimate: the roof couldn\'t be traced, so this uses Google\'s building box. Fix it on the Live map to narrow the error.</p>' : '') +
     (res.cutoff && !res.small && !m.edited ? '<p class="warn">The roof keeps going past Google\'s box for this building. On the Live map, tap Roof edge and check that the yellow line covers the whole house (or that a neighbor isn\'t attached).</p>' : '') +
     '<p class="' + (CF.tier === 'manual' ? 'warn' : 'hint') + '"><b>Confidence ' + CF.score + '/100: ' + TIER[CF.tier] + '.</b> ' + (CF.tier === 'auto' ? 'These numbers can fill the graph and notes without a site check.' : CF.tier === 'check' ? 'Check one wall on site before you quote.' : 'Don\'t quote these numbers. Measure on site.') + (CF.why.length ? ' Reasons: ' + esc(CF.why.join('; ')) + '.' : '') + ' (Version ' + VER + ')</p>' +
-    '<div class="kpis"><div><b>' + nE(gutLF) + '</b><small>Gutter LF ±' + Math.round(E.gut) + '%' + (noGut ? ', ' + noGut + ' edge' + (noGut > 1 ? 's' : '') + ' without' : '') + '</small></div><div><b>' + nE(wallLFg) + '</b><small>Structure LF ±' + Math.round(E.lf) + '%' + (lfc.k !== 1 ? ', matched to your LF' : '') + '</small></div><div><b>' + nE(wallSFg) + '</b><small>Structure sq ft ±' + Math.round(E.sf) + '%' + (sfc.k !== 1 ? ', matched to Google' : '') + '</small></div></div>' +
-    '<p class="hint">Likely range: gutters ' + rng(gutLF, E.gut) + ' LF, structure ' + rng(wallLFg, E.lf) + ' LF, ' + rng(wallSFg, E.sf) + ' sq ft.' + (lfc.k !== 1 ? ' Structure LF is the walls inside the roof edge (' + nE(wallLF) + ' LF) × ' + lfc.k.toFixed(3) + ', learned from your on-site LF on ' + lfc.n + ' houses.' : '') + (sfc.k !== 1 ? ' Sq ft is the outline\'s ' + nE(wallSF) + ' × ' + sfc.k.toFixed(3) + ', learned from Google sq ft on ' + esc(sfc.why) + '.' : '') + '</p>' +
+    '<div class="kpis"><div><b>' + nE(lo.gut) + '</b><small>Gutter LF' + (noGut ? ', ' + noGut + ' edge' + (noGut > 1 ? 's' : '') + ' without' : '') + '</small></div><div><b>' + nE(lo.wall) + '</b><small>Structure LF' + (lfc.k !== 1 ? ', matched to your LF' : '') + '</small></div><div><b>' + nE(lo.sf) + '</b><small>Structure sq ft' + (sfc.k !== 1 ? ', matched to Google' : '') + '</small></div></div>' +
+    '<p class="hint">' + LOWNOTE + ' Likely range: gutters ' + rng(gutLF, E.gut) + ' LF, structure ' + rng(wallLFg, E.lf) + ' LF, ' + rng(wallSFg, E.sf) + ' sq ft.' + (lfc.k !== 1 ? ' Structure LF is the walls inside the roof edge (' + nE(wallLF) + ' LF) × ' + lfc.k.toFixed(3) + ', learned from your on-site LF on ' + lfc.n + ' houses.' : '') + (sfc.k !== 1 ? ' Sq ft is the outline\'s ' + nE(wallSF) + ' × ' + sfc.k.toFixed(3) + ', learned from Google sq ft on ' + esc(sfc.why) + '.' : '') + '</p>' +
     '<table><tbody>' +
     '<tr><td>Downspouts (est.)</td><td>' + spouts + ' (about 1 per 35 ft of gutter, at least 1 per gutter run)</td></tr>' +
     '<tr><td>Gutter edges</td><td>' + (noGut ? 'The roofline, less the ' + noGut + ' edge' + (noGut > 1 ? 's' : '') + ' you turned off' : 'The whole roofline') + '. Tap Gutters on/off to change an edge.</td></tr>' +
-    '<tr><td>Roof edge, all sides</td><td>' + nE(roofLF) + ' LF</td></tr>' +
-    '<tr><td>Attic sq ft (est.)</td><td>' + nE(at.v) + '<small class="hint"> · ' + esc(at.why) + '</small></td></tr>' +
-    '<tr><td>Basement / crawl sq ft (est.)<div class="pcts" role="group" aria-label="Basement or crawl space, share of the foundation">' + [100, 75, 50, 25].map(v => '<button type="button" data-bpct="' + v + '" aria-pressed="' + (fe.pct === v) + '">' + v + '%</button>').join('') + '</div></td><td>' + (fe.slab ? 'none (slab)' : nE(fe.base) + '<small class="hint"> · ' + Math.round(fe.baseWhy.r * 100) + '% of the ' + nE(wallSF) + ' sq ft foundation, ' + esc(fe.baseWhy.why) + (fe.pct ? '' : '. Tap a % to set it') + '</small>') + '</td></tr>' +
-    '<tr><td>Roof footprint (from above)</td><td>' + nE(roofSF) + ' sq ft</td></tr>' +
+    '<tr><td>Roof edge, all sides</td><td>' + nE(lo.roof) + ' LF</td></tr>' +
+    '<tr><td>Attic sq ft (est.)</td><td>' + nE(lo.attic) + '<small class="hint"> · ' + esc(at.why) + '</small></td></tr>' +
+    '<tr><td>Basement / crawl sq ft (est.)<div class="pcts" role="group" aria-label="Basement or crawl space, share of the foundation">' + [100, 75, 50, 25].map(v => '<button type="button" data-bpct="' + v + '" aria-pressed="' + (fe.pct === v) + '">' + v + '%</button>').join('') + '</div></td><td>' + (fe.slab ? 'none (slab)' : nE(lo.base) + '<small class="hint"> · ' + Math.round(fe.baseWhy.r * 100) + '% of the ' + nE(low(wallSF, E.sf)) + ' sq ft foundation, ' + esc(fe.baseWhy.why) + (fe.pct ? '' : '. Tap a % to set it') + '</small>') + '</td></tr>' +
+    '<tr><td>Roof footprint (from above)</td><td>' + nE(lo.roofSF) + ' sq ft</td></tr>' +
     (groundSF ? '<tr><td>Google\'s roof footprint</td><td>' + nE(groundSF) + ' sq ft</td></tr>' : '') +
     (slopeSF ? '<tr><td>Sloped roof surface' + (part ? ' (est. from pitch)' : '') + '</td><td>' + nE(slopeSF) + ' sq ft</td></tr>' : '') +
     (pitch ? '<tr><td>Average pitch</td><td>about ' + rise + '/12 (' + Math.round(pitch) + '°), ' + last.segs + ' roof planes</td></tr>' : '') +
@@ -691,7 +691,7 @@ function report0() {
     '<tr><td>Imagery</td><td>' + esc([d, last.q ? last.q.toLowerCase() + ' quality' : ''].filter(Boolean).join(', ')) + '</td></tr>' +
     '<tr><td>Outline</td><td>' + (m.src === 'map' ? 'Live map: walls ' + (m.wallSet ? 'moved by you' : OVER + ' ft inside the roof edge') : (edited ? 'Fixed by hand on photo' : res.kind === 'footprint' ? 'Google\'s building outline plus ' + OVER + ' ft overhang' : 'As Google traced it')) + '</td></tr>' +
     '</tbody></table>' +
-    '<p class="hint">' + (m.src === 'map' ? 'White = walls (' + (m.wallSet ? 'moved by you' : OVER + ' ft inside the roof edge') + '). Yellow numbers = roof edge lengths; tap Roof edge to see the line. Orange = no gutter.' : 'Yellow numbers = roof edge lengths. Orange dashed = no gutter. Dashed white = structure, estimated ' + OVER + ' ft inside the roof edge.') + ' Check one wall on site.</p>' +
+    '<p class="hint">' + (m.src === 'map' ? 'White = walls (' + (m.wallSet ? 'moved by you' : OVER + ' ft inside the roof edge') + '). Yellow numbers = roof edge lengths as drawn; tap Roof edge to see the line. Orange = no gutter.' : 'Yellow numbers = roof edge lengths as drawn. Orange dashed = no gutter. Dashed white = structure, estimated ' + OVER + ' ft inside the roof edge.') + ' Check one wall on site.</p>' +
     '<div class="row"><button class="pri" id="copy">Copy for the notes</button><button id="copygraph">Copy for the graph</button><button id="copyimg">Copy picture</button></div>' +
     actHTML(last);
   $('copy').onclick = copyNotes; $('copygraph').onclick = copyGraph; $('copyimg').onclick = copyPic;
@@ -774,7 +774,7 @@ function sfCalLine() {
 function showDiff() {
   const v = parseFloat($('hand').value), d = $('diff'); if (!(v > 0) || !last) { d.textContent = ''; return }
   const a = ev(last.wallLFg || last.wallLF), p = pct(a, v);
-  d.textContent = 'Auto ' + n0(a) + ' LF vs yours ' + n0(v) + ' LF: ' + (a >= v ? '+' : '') + n0(a - v) + ' LF (' + (p >= 0 ? '+' : '') + p.toFixed(1) + '%).';
+  d.textContent = 'Middle of the likely range ' + n0(a) + ' LF vs yours ' + n0(v) + ' LF: ' + (a >= v ? '+' : '') + n0(a - v) + ' LF (' + (p >= 0 ? '+' : '') + p.toFixed(1) + '%).';
 }
 function saveTest() {
   const v = parseFloat($('hand').value); if (!(v > 0) || !last) { status('Type your structure LF first.', true); return }
@@ -795,7 +795,7 @@ function showTests() {
 }
 function notesText() {
   const L = last; if (!L) return '';
-    return [L.label, (L.conf ? 'Confidence: ' + L.conf.score + '/100, ' + TIER[L.conf.tier] + (L.conf.tier === 'manual' ? ' (do not quote)' : '') + '\n' : '') + (L.small && !L.edited ? 'DO NOT USE: only part of the house was outlined\n' : '') + (L.forced ? 'FORCED ESTIMATE (roof not traced, from Google building box)\n' : '') + 'Gutters: ' + nE(L.gutLF) + ' LF ±' + Math.round(L.E.gut) + '%' + (L.noGut ? ' (' + L.noGut + ' roof edge' + (L.noGut > 1 ? 's' : '') + ' without gutter)' : ''), 'Downspouts (est.): ' + L.spouts, 'Roof edge, all sides: ' + nE(L.roofLF) + ' LF', (L.wallSet ? 'Structure (traced on map): ' : L.wallFP ? 'Structure (inside the roof edge' + (L.lfK && L.lfK !== 1 ? ', matched to your on-site LF' : '') + '): ' : 'Structure (est. ' + OVER + ' ft inside roof edge): ') + nE(L.wallLFg || L.wallLF) + ' LF ±' + Math.round(L.E.lf) + '%', 'Structure sq ft' + (L.sfK && L.sfK !== 1 ? ' (matched to Google)' : L.wallSet || L.wallFP ? '' : ' (est.)') + ': ' + nE(L.wallSFg || L.wallSF) + ' ±' + Math.round(L.E.sf) + '%', 'Roof footprint: ' + nE(L.roofSF) + ' sq ft', 'Attic sq ft (' + L.atticWhy + '): ' + nE(L.atticSF)]
+    return [L.label, (L.conf ? 'Confidence: ' + L.conf.score + '/100, ' + TIER[L.conf.tier] + (L.conf.tier === 'manual' ? ' (do not quote)' : '') + '\n' : '') + (L.small && !L.edited ? 'DO NOT USE: only part of the house was outlined\n' : '') + (L.forced ? 'FORCED ESTIMATE (roof not traced, from Google building box)\n' : '') + LOWNOTE + '\n' + 'Gutters: ' + nE(L.low.gut) + ' LF (range ' + rng(L.gutLF, L.E.gut) + ')' + (L.noGut ? ' (' + L.noGut + ' roof edge' + (L.noGut > 1 ? 's' : '') + ' without gutter)' : ''), 'Downspouts (est.): ' + L.spouts, 'Roof edge, all sides: ' + nE(L.low.roof) + ' LF', (L.wallSet ? 'Structure (traced on map): ' : L.wallFP ? 'Structure (inside the roof edge' + (L.lfK && L.lfK !== 1 ? ', matched to your on-site LF' : '') + '): ' : 'Structure (est. ' + OVER + ' ft inside roof edge): ') + nE(L.low.wall) + ' LF (range ' + rng(L.wallLFg, L.E.lf) + ')', 'Structure sq ft' + (L.sfK && L.sfK !== 1 ? ' (matched to Google)' : L.wallSet || L.wallFP ? '' : ' (est.)') + ': ' + nE(L.low.sf) + ' (range ' + rng(L.wallSFg, L.E.sf) + ')', 'Roof footprint: ' + nE(L.low.roofSF) + ' sq ft', 'Attic sq ft (' + L.atticWhy + '): ' + nE(L.low.attic)]
     .concat(L.slopeSF ? ['Sloped roof surface: ' + nE(L.slopeSF) + ' sq ft'] : [], L.pitch ? ['Average pitch: about ' + L.rise + '/12'] : [], ['Source: Magic Measure (Google Solar API roof data)' + (L.src === 'map' ? ', checked on Google satellite and map view' : '') + (L.edited ? ', outline adjusted by hand' : '') + '. Verify on site.']).join('\n');
 }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); return true } catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy') } catch (x) {} a.remove(); return ok } }
@@ -1068,8 +1068,11 @@ function confidence(res, m, E) {
   const score = Math.round(Math.max(0, Math.min(100, s, cap)));
   return { score, tier: score >= CUTS.auto ? 'auto' : score >= CUTS.check ? 'check' : 'manual', why };
 }
-const pm = (v, p) => nE(v) + ' ±' + Math.round(p) + '%';
-const rng = (v, p) => nE(v * (1 - p / 100)) + '–' + nE(v * (1 + p / 100));
+// Devon, Dec 26 2026: "Always use lower likely range for magic measure measurements". Every measurement shown, copied or sent is the low end of
+// its likely range. What it learns from (calibration, the archive) stays the measurement itself, or it would learn the low end twice.
+const low = (v, p) => (v || 0) * (1 - Math.min(50, p) / 100);
+const rng = (v, p) => nE(low(v, p)) + '–' + nE(v * (1 + p / 100));
+const LOWNOTE = 'All numbers are the low end of the likely range.'; // The Inspector looks for "low end of the likely range", so it doesn't take the low end again
 
 // ---- address book: addresses from the Prospector's report files, kept only in this browser (never uploaded) ----
 const BOOKK = 'am-book';
@@ -1140,7 +1143,7 @@ function suggest() { // type-ahead: matches street, town, zip or customer name; 
 // The height map as the same squares as the roof image, in case Google sends the two in different sizes (they cover the same ground).
 const fit = (t, to) => { const a = t.bands[0]; if (t.w === to.w && t.h === to.h) return a; const out = new Float32Array(to.w * to.h); for (let y = 0; y < to.h; y++) for (let x = 0; x < to.w; x++) out[y * to.w + x] = a[Math.floor((y + .5) * t.h / to.h) * t.w + Math.floor((x + .5) * t.w / to.w)]; return out };
 // Shown with every result, so a screenshot tells which version measured. Change it together with ?v= in index.html, which makes phones load the new file.
-const VER = '12/26 E';
+const VER = '12/26 F';
 let busy = false;
 // One house from its address pin and Google's building outline to the traced roof (res.ol), with nothing drawn on the page. "Measure" and the
 // photo batch both use it, so both follow the same rules. batch: a hiccup (no connection, too many calls, key refused) is thrown for a
@@ -1207,7 +1210,8 @@ async function run(e) {
 // the window that opened this page. Quick results are not saved to the archive, so they never change the calibration.
 const QUICK_CAP = 70, BATCH_MAX = 10000, PHOTO_MAX = 950; // PHOTO_MAX: roof photos a month; Google gives 1,000 free
 // Also used on results measured before Dec 22 2026 and still kept on this device, so one file never mixes the two rules.
-const quickEven = r => { const roof = ev(r.roof); return Object.assign({}, r, { wall: ev(r.wall), sf: ev(r.sf), roof, gut: roof, roofSF: ev(r.roofSF), ga: ev(r.ga) }) };
+// lo: 1 = wall, sf, roof and gut are already the low end of the likely range. roofSF and ga stay as measured, because The Inspector compares the two.
+const quickEven = r => { const l = (v, p) => ev(r.lo ? v : low(v, p || 0)), roof = l(r.roof, r.gutE); return Object.assign({}, r, { wall: l(r.wall, r.wallE), sf: l(r.sf, r.sfE), roof, gut: roof, roofSF: ev(r.roofSF), ga: ev(r.ga), lo: 1 }) };
 // One Geocoding call for the address's place, its map pin and its building outline (Geocoding v4 SearchDestinations). If that
 // answer has no pin, fall back to the usual address lookup + outline (2–3 calls).
 async function quickPlace(addr) {

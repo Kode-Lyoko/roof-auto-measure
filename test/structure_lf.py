@@ -33,7 +33,7 @@ with sync_playwright() as p:
     check("Devon's 7 houses: closer to on-site LF", c['on'] and abs(c['before'] - 10.9) < 0.1 and abs(c['after'] - 6.1) < 0.1, {'before %': round(c['before'], 1), 'after %': round(c['after'], 1)})
     check('± is the measured miss', abs(r['lf'] - max(2, c['after'])) < 0.01, round(r['lf'], 2))
     line = next(l for l in r['graph'].split('\n') if l.startswith('Structure ('))
-    check('copy text carries the matched LF', 'matched to your on-site LF' in line and str(2 * math.ceil((r['raw'] * want - .05) / 2)) in line.replace(',', ''), line)
+    check('copy text carries the matched LF', 'matched to your on-site LF' in line and str(2 * math.ceil((r['raw'] * want * (1 - r['lf'] / 100) - .05) / 2)) in line.replace(',', ''), line)
     check('archive card shows before and after', '10.9% off on average, now 6.1%' in r['arch'], '')
     r = run(ESTIMATED, PAIRS)
     check('walls estimated inside the roof edge: not touched', not r['fp'] and r['k'] == 1, {'k': r['k']})

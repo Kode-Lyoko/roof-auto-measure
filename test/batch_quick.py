@@ -73,8 +73,9 @@ with sync_playwright() as p:
     assert f['type'] == 'magic-measure-pre' and len(f['items']) == 4, f
     by = {x['a']: x for x in f['items']}
     a = by[ADDR[0]]
-    assert abs(a['wall'] / WALL_LF - 1) < 0.01 and abs(a['sf'] / WALL_SF - 1) < 0.01, a
-    assert a['src'] == 'outline' and a['roof'] > a['wall'] and a['gut'] == a['roof'] and all(a[k] % 2 == 0 for k in ('wall', 'sf', 'roof', 'gut', 'roofSF', 'ga')) and a['wallE'] >= 2, a
+    assert a['lo'] == 1 and abs(a['wall'] / (WALL_LF * (1 - a['wallE'] / 100)) - 1) < 0.02 and abs(a['sf'] / (WALL_SF * (1 - a['sfE'] / 100)) - 1) < 0.02, a  # the low end of the likely range
+    L = page.evaluate('(()=>{const f=window.__am.preFile().items;return [f,window.__am.preFile().items]})()'); assert L[0] == L[1] == f['items'], 'saved again: the low end is not taken twice'
+    assert a['src'] == 'outline' and a['roof'] / (1 - a['gutE'] / 100) > a['wall'] / (1 - a['wallE'] / 100) and a['gut'] == a['roof'] and all(a[k] % 2 == 0 for k in ('wall', 'sf', 'roof', 'gut', 'roofSF', 'ga')) and a['wallE'] >= 2, a
     assert a['conf']['score'] <= 90 and a['conf']['tier'] in ('auto', 'check'), a['conf']
     bx = by[ADDR[2]]
     assert bx['src'] == 'box' and bx['conf']['tier'] == 'manual' and bx['conf']['score'] <= 40, bx
