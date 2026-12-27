@@ -3,7 +3,7 @@
 Type an address and get the roof edge (gutter line) in linear feet, the estimated structure linear feet and square feet, attic, roof surface, pitch and height. **Every measurement comes from USGS lidar and nothing else** (Devon, Dec 27 2026). Companion to the Property graph and Customer Notes Builder.
 
 - **What Google still does:** finds the address, and draws the satellite map under the outline to look at. It is never asked about the building: no building outline, no roof size, no roof photo.
-- The Google API key is typed into the page and saved only in that browser (localStorage). It is never in this repo. Restrict it to Geocoding API and Maps JavaScript API, and to the website address this page is served from.
+- The Google API key is typed into the page and saved only in that browser (localStorage). It is never in this repo. One Google address lookup per Measure (10,000 free a month; this device stops 100 short). Restrict the key to Geocoding API and Maps JavaScript API, and to the website address this page is served from.
 - `lidar/read.js` reads only the small lidar files over the house, `lidar/core.js` measures the roof. `lidar/` is also a test page of its own; see `lidar/README.md`.
 
 ## How the outline is made
@@ -81,7 +81,7 @@ Test: `python3 test/graph_picture.py`
 
 In the Prospector, **Sell › Pre-estimates › Pre-estimate all** opens this page with every account address inside the link (`#pre=…&p=1/3&id=…`). The list is deflated and base64url, split into parts of at most ~30,000 characters because Safari refuses very long addresses; tap each part in the Prospector and the parts wait on this device until all are in. The part after `#` never leaves the browser, and it is wiped from the address bar as soon as it is read.
 
-After you tap **Start**, each address gets the same lidar measure as the Measure button. "Photo check" lists get it too; no roof photos are used. An average house reads about 5 MB, so use Wi-Fi. One Google address lookup each (10,000 free a month; the batch pauses 50 short, and **Continue** goes past it).
+After you tap **Start**, each address gets the same lidar measure as the Measure button. **The list is free:** nothing goes to Google and no key is needed. Addresses come from New Jersey's free lookup, lidar from the USGS public copy. An average house reads about 5 MB, so use Wi-Fi. Best houses come first in the list.
 
 - Three addresses at a time. Stop and continue whenever you like. Results stay on this device for 30 days (`am-pre`) and never go to the archive. Results from before lidar are measured again.
 - When it's done it saves **pre-estimates-lidar-YYYY-MM-DD.json** (also **Save results for the Prospector** at any time). In the Prospector: Sell › Pre-estimates › **Load results**.

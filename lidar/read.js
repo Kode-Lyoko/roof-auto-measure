@@ -52,11 +52,22 @@ async function lotOf(at) {
     return best && best.P;
   } catch (e) { return null }
 }
+// New Jersey's own address lookup: free, no key.
+const GEO = 'https://geo.nj.gov/arcgis/rest/services/Tasks/NJ_Geocode/GeocodeServer/findAddressCandidates';
+const norm = a => String(a).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+async function findAddress(text) { // -> [{ label, lat, lng, exact }]
+  const ll = text.match(/^\s*(-?\d{2}\.\d+)\s*,\s*(-?\d{2,3}\.\d+)\s*$/); if (ll) return [{ label: text.trim(), lat: +ll[1], lng: +ll[2], exact: true }];
+  const j = await json(GEO, 'The state address lookup', { method: 'POST', body: new URLSearchParams({ SingleLine: text, outFields: 'Match_addr,Addr_type', outSR: '4326', maxLocations: '6', f: 'json' }) });
+  if (j.error) throw new Error('The state address lookup: ' + (j.error.message || 'error') + '.');
+  const seen = new Set(), A = (j.candidates || []).filter(c => c.score >= 78 && c.location && /address/i.test((c.attributes || {}).Addr_type || '')).map(c => ({ label: c.address, lat: c.location.y, lng: c.location.x, score: c.score, exact: /^(point|sub)/i.test(c.attributes.Addr_type) })).filter(c => { const k = norm(c.label); if (seen.has(k)) return false; seen.add(k); return true });
+  A.sort((a, b) => b.score - a.score || b.exact - a.exact); if (!A.length) return [];
+  return A[0].score >= 95 && (A.length < 2 || A[0].score - A[1].score >= 2 || A[0].exact && !A[1].exact) ? [A[0]] : A.slice(0, 5);
+}
 async function house(at, say) { // the newest survey that really covers the lot -> { sv, P, lot, bytes, files, secs }
   const t0 = performance.now(), net = { bytes: 0, files: 0 }, lotP = lotOf(at); let best = null; say = say || (() => {});
   for (const sv of SURVEYS) { const P = await survey(sv, at, say, net); if (!P) continue; const q = [0, 0, 0, 0]; for (let i = 0; i < P.x.length; i++) q[(P.x[i] > 0) + 2 * (P.y[i] > 0)]++; const v = Math.min(...q) / (HALF * HALF); if (!best || v > best.v) best = { sv, P, v }; if (v > 0.8) break }
   if (!best || best.v <= 0.3) throw new Error('No searchable lidar here yet. It covers Bergen, Essex, Hudson, Morris, Passaic, Sussex and Union counties.');
   return { sv: best.sv, P: best.P, lot: await lotP, bytes: net.bytes, files: net.files, secs: (performance.now() - t0) / 1000 };
 }
-window.LidarRead = { house, flown, lotOf, json, decode, HALF, SURVEYS };
+window.LidarRead = { house, findAddress, flown, lotOf, json, decode, HALF, SURVEYS };
 })();

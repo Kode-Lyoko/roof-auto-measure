@@ -188,6 +188,7 @@ async function importArchive(file) {
   ARCH = await housesAll(); calibrate(); showArchive(); status(add + ' house' + (add === 1 ? '' : 's') + ' added or updated from the file.');
 }
 async function geocode(addr) {
+  if ((gcounts().geo || 0) >= GFREE.geo - 100) throw new Error('Stopped to stay free: this device has used ' + GFREE.geo.toLocaleString('en-US') + ' Google address lookups this month. It opens again on the 1st. Lidar Search still works.');
   const r = await gget('https://maps.googleapis.com/maps/api/geocode/json?address=' + encodeURIComponent(addr) + '&key=' + encodeURIComponent(key), 'Address lookup');
   const j = await r.json();
   if (j.status !== 'OK' || !j.results || !j.results.length) netDel(netKey('https://maps.googleapis.com/maps/api/geocode/json?address=' + encodeURIComponent(addr)));
@@ -728,7 +729,7 @@ function suggest() { // type-ahead: matches street, town, zip or customer name; 
 }
 
 // Shown with every result, so a screenshot tells which version measured. Change it together with ?v= in index.html, which makes phones load the new file.
-const VER = '12/27 B';
+const VER = '12/27 C';
 let busy = false;
 // One address to one house from lidar. Used by Measure and by the Prospector's lists, so both follow the same rules. There is no other source: with no roof in the lidar there is no number.
 const NOROOF = 'No roof found in the lidar at this address. It may be under trees or newer than the survey. Measure by hand.';
@@ -754,16 +755,17 @@ async function run(e) {
 // ---- QUICK MEASURE + BATCH (Devon, Dec 21 2026: "pre estimates automatically on accounts when button is pressed ... all accounts
 // with confidence rate, I don't want to copy or paste") ----
 // The Prospector's "Pre-estimate all" and "Photo check" open this page with their address list. After you tap Start, each address gets the
-// same lidar measure as the Measure button (Devon, Dec 27 2026: lidar only). One Google call each, to find the address; no Google building data and
-// no roof photos. Results go back as one file. They are not saved to the archive, so they never change the calibration.
+// same lidar measure as the Measure button (Devon, Dec 27 2026: lidar only, "make sure it is free"). Nothing here goes to Google and no key is needed: the
+// address comes from New Jersey's free lookup. Results go back as one file. They are not saved to the archive, so they never change the calibration.
 const BATCH_MAX = 10000, MB_EACH = 5; // MB of lidar an average house reads
 // lo: 1 = wall, sf, roof and gut are already the low end of the likely range. ph: 1 tells the Prospector to use this score as it is. ga 0: no Google roof size.
 const quickEven = r => { const l = (v, p) => ev(r.lo ? v : low(v, p || 0)), roof = l(r.roof, r.gutE); return Object.assign({}, r, { wall: l(r.wall, r.wallE), sf: l(r.sf, r.sfE), roof, gut: roof, roofSF: ev(r.roofSF), ga: 0, lo: 1 }) };
 async function listMeasure(addr) {
-  const g = await geocode(addr), res = lidarRes(g.label, g, await LidarRead.house(g), null, true); if (!res.ol) throw new Error(NOROOF);
+  const A = await LidarRead.findAddress(addr), z = (addr.match(/\b\d{5}\b(?!.*\b\d{5}\b)/) || [''])[0], hit = A.length < 2 ? A : A.filter(a => z && a.label.includes(z)); if (hit.length !== 1) throw new Error(A.length ? 'More than one place has this address. Measure it on its own.' : 'Address not found. Measure it on its own.');
+  const g = Object.assign({ rough: !hit[0].exact }, hit[0]), res = lidarRes(g.label, g, await LidarRead.house(g), null, true); if (!res.ol) throw new Error(NOROOF);
   const f = res.rgb.px * M2FT, P = res.ol.px, W = inset(P, OVER / f), ft = L => L.map(p => [p[0] * f, p[1] * f]), m = { src: 'photo', wallSet: false, edited: false, gut: allGutters(P), roofLF: perim(ft(P)), roofSF: area(ft(P)), wallLF: perim(ft(W)), wallSF: area(ft(W)) };
-  const E = errorBand(res, m), CF = confidence(res, m, E);
-  return quickEven({ label: g.label, src: 'lidar', ld: 1, ph: 1, flown: res.ld.flown, wall: m.wallLF, wallE: Math.round(E.lf), sf: m.wallSF, sfE: Math.round(E.sf), roof: m.roofLF, gutE: Math.round(E.gut), roofSF: m.roofSF, ga: 0, rise: Math.round(res.ld.slope * 12), q: '',
+  const E = errorBand(res, m), CF = confidence(res, m, E), mid = k => P.reduce((t, p) => t + p[k], 0) / P.length - res.mw / 2, mlat = 111320, wk = (g.lat - mid(1) * res.rgb.px / mlat).toFixed(5) + ',' + (g.lng + mid(0) * res.rgb.px / (mlat * Math.cos(g.lat * Math.PI / 180))).toFixed(5); // wk: where this roof is; the Prospector uses it to see accounts that share a building
+  return quickEven({ label: g.label, wk, src: 'lidar', ld: 1, ph: 1, flown: res.ld.flown, wall: m.wallLF, wallE: Math.round(E.lf), sf: m.wallSF, sfE: Math.round(E.sf), roof: m.roofLF, gutE: Math.round(E.gut), roofSF: m.roofSF, ga: 0, rise: Math.round(res.ld.slope * 12), q: '',
     conf: { score: CF.score, tier: CF.tier, why: ['lidar flown ' + res.ld.flown].concat(CF.why).slice(0, 5) } });
 }
 // The list arrives in the link (#pre=…), deflated and base64url, in parts of at most ~30,000 characters because Safari refuses
@@ -797,25 +799,25 @@ function batchLoad() { // the full list, once every part is here
 function batchCounts() { const P = preMap(); let ok = 0, bad = 0; for (const it of BATCH.items) { const r = P[preKey(it.a)]; if (mine(r)) { if (r.ok) ok++; else bad++ } } BATCH.ok = ok; BATCH.bad = bad }
 function batchDraw() {
   const box = $('batchbox'); if (!box) return; box.hidden = !BATCH.on; if (!BATCH.on) return; batchCounts();
-  const n = BATCH.items.length, c = gcounts(), todo = (BATCH.todo || []).length - BATCH.i, fits = Math.max(0, GFREE.geo - 50 - (c.geo || 0)), mb = todo * MB_EACH;
+  const n = BATCH.items.length, todo = (BATCH.todo || []).length - BATCH.i, mb = todo * MB_EACH;
   const P = BATCH.parts || { got: 0, n: 0 };
   box.innerHTML = '<h2>Pre-estimate from lidar: ' + (n ? n.toLocaleString('en-US') + ' address' + (n === 1 ? '' : 'es') : 'from the Prospector') + '</h2>' +
     (P.n && P.got < P.n ? '<p class="hint"><b>Part ' + P.got + ' of ' + P.n + ' received.</b> Go back to the Prospector and tap <b>Send part ' + (P.got + 1) + '</b>. The parts are kept on this device until all ' + P.n + ' are here.</p>' :
-      n ? '<p class="hint">Each house gets the full lidar measure, the same as the Measure button. No Google building data and no roof photos. Houses measured from lidar here in the last 30 days are reused' + (BATCH.done && !BATCH.running && BATCH.i === 0 ? ' (' + BATCH.done.toLocaleString('en-US') + ' already done)' : '') + '.</p>' +
-        (todo > 0 ? '<p class="hint"><b>Use Wi-Fi: about ' + (mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : mb + ' MB') + ' of lidar for the ' + todo.toLocaleString('en-US') + ' left.</b> Nothing is saved but the numbers. Keep this page open with the screen on. You can stop and continue later.</p>' : '') +
-        '<p class="hint">Google address lookups from this device this month: ' + (c.geo || 0).toLocaleString('en-US') + ' of ' + GFREE.geo.toLocaleString('en-US') + ' free.' + (todo > 0 && fits < todo ? ' <b>About ' + fits.toLocaleString('en-US') + ' more fit this month; it pauses there.</b>' : '') + '</p>' : '<p class="hint">Tap Pre-estimate all in the Prospector to send its addresses here.</p>') +
+      n ? '<p class="hint">Each house gets the full lidar measure, the same as the Measure button. <b>It is free:</b> nothing goes to Google and no key is needed. Houses measured from lidar here in the last 30 days are reused' + (BATCH.done && !BATCH.running && BATCH.i === 0 ? ' (' + BATCH.done.toLocaleString('en-US') + ' already done)' : '') + '.</p>' +
+        (todo > 0 ? '<p class="hint"><b>Use Wi-Fi: about ' + (mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : mb + ' MB') + ' of lidar for the ' + todo.toLocaleString('en-US') + ' left.</b> Nothing is saved but the numbers. Keep this page open with the screen on. Best houses go first, so you can stop, save what is done and continue later.</p>' : '') : 
+        '<p class="hint">Tap Pre-estimate all in the Prospector to send its addresses here.</p>') +
     (n ? '<p class="bprog"><progress max="' + n + '" value="' + BATCH.done + '"></progress> ' + BATCH.done.toLocaleString('en-US') + ' of ' + n.toLocaleString('en-US') + ' · ' + BATCH.ok.toLocaleString('en-US') + ' measured · ' + BATCH.bad.toLocaleString('en-US') + ' with no data</p>' : '') +
     (BATCH.why ? '<p class="status' + (BATCH.why.bad ? ' bad' : '') + '">' + esc(BATCH.why.t) + '</p>' : '') +
     '<div class="row">' + (BATCH.running ? '<button type="button" id="bstop">Stop</button>' : n && todo > 0 ? '<button type="button" class="pri" id="bgo">' + (BATCH.i || BATCH.done ? 'Continue' : 'Start') + '</button>' : '') +
     (n && BATCH.ok + BATCH.bad && !BATCH.running ? '<button type="button" ' + (todo > 0 ? '' : 'class="pri" ') + 'id="bsave">Save results for the Prospector</button>' : '') + (!BATCH.running ? '<button type="button" id="bclose">Close this list</button>' : '') + '</div>' +
     (n && BATCH.ok + BATCH.bad && !BATCH.running ? '<p class="hint">Then in the Prospector: Sell › Pre-estimates › <b>Load results</b>, and pick the file (it\'s in Downloads).</p>' : '');
-  const go = $('bgo'), st = $('bstop'), sv = $('bsave'); if (go) go.onclick = () => batchRun(!!(BATCH.why && BATCH.why.over)); if (st) st.onclick = () => { BATCH.stop = true; st.disabled = true; st.textContent = 'Stopping…' }; if (sv) sv.onclick = preDownload; const cl = $('bclose'); if (cl) cl.onclick = () => { try { localStorage.removeItem(BQK) } catch (e) {} BATCH.on = false; BATCH.items = []; BATCH.todo = []; BATCH.parts = null; batchDraw(); status('List closed. Results measured so far stay on this device for 30 days.') };
+  const go = $('bgo'), st = $('bstop'), sv = $('bsave'); if (go) go.onclick = () => batchRun(); if (st) st.onclick = () => { BATCH.stop = true; st.disabled = true; st.textContent = 'Stopping…' }; if (sv) sv.onclick = preDownload; const cl = $('bclose'); if (cl) cl.onclick = () => { try { localStorage.removeItem(BQK) } catch (e) {} BATCH.on = false; BATCH.items = []; BATCH.todo = []; BATCH.parts = null; batchDraw(); status('List closed. Results measured so far stay on this device for 30 days.') };
 }
-function batchSay(t, bad, over) { BATCH.why = t ? { t, bad: !!bad, over: !!over } : '' }
+function batchSay(t, bad) { BATCH.why = t ? { t, bad: !!bad } : '' }
 function preFile() { // one file for the Prospector: what it needs to price each address, nothing else
   const P = preMap(), items = [];
   for (const it of BATCH.items) { const r = P[preKey(it.a)]; if (!mine(r)) continue;
-    items.push(r.ok ? Object.assign({ a: it.a }, quickEven(r.r), { t: r.t }) : { a: it.a, t: r.t, err: r.err || 'no data' }) }
+    items.push(r.ok ? Object.assign({ a: it.a }, quickEven(r.r), { t: r.t }) : { a: it.a, t: r.t, ld: 1, err: r.err || 'no data' }) }
   return { type: 'magic-measure-pre', v: 1, made: new Date().toISOString(), cuts: CUTS, items };
 }
 function preDownload() {
@@ -824,24 +826,22 @@ function preDownload() {
   const url = URL.createObjectURL(new Blob([JSON.stringify(f)], { type: 'application/json' })), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
   batchSay('Saved ' + name + ' (' + f.items.length.toLocaleString('en-US') + ' addresses). In the Prospector: Sell › Pre-estimates › Load results.'); batchDraw();
 }
-async function batchRun(overFree) {
-  if (BATCH.running || !BATCH.items.length) return; if (!key) { showKey(true); status('Save your Google key, then tap Start.'); return }
+async function batchRun() {
+  if (BATCH.running || !BATCH.items.length) return;
   BATCH.running = true; BATCH.stop = BATCH.full = false; batchSay('Measuring…'); let lock = null; try { lock = await navigator.wakeLock.request('screen') } catch (e) {}
   batchDraw();
-  let fatal = '', over = '', sayAt = 0; const P = preMap();
+  let fatal = '', sayAt = 0; const P = preMap();
   const one = async it => {
     for (let tryN = 0; tryN < 3; tryN++) {
       try { const r = await listMeasure(it.a); P[preKey(it.a)] = { ok: 1, t: Date.now(), r }; preSave(); return }
       catch (e) { const msg = String(e && e.message || e);
-        if (/key was refused/.test(msg)) { fatal = msg; BATCH.i--; return false }
-        if (/failed \((429|5\d\d)\)|RESOURCE_EXHAUSTED|network error|answered 5\d\d|could not be reached/.test(msg) && tryN < 2) { await new Promise(r => setTimeout(r, 15000 * (tryN + 1))); continue }
-        if (/network error|could not be reached/.test(msg)) { fatal = 'No connection. Tap Continue when you\'re back online.'; BATCH.i--; return false }
+        if (/failed \((429|5\d\d)\)|answered (429|5\d\d)|could not be reached/.test(msg) && tryN < 2) { await new Promise(r => setTimeout(r, 15000 * (tryN + 1))); continue }
+        if (/could not be reached|failed \((429|5\d\d)\)|answered (429|5\d\d)/.test(msg)) { fatal = /could not be reached/.test(msg) ? 'No connection. Tap Continue when you\'re back online.' : 'The free address or lidar service is busy. Nothing is lost. Tap Continue in a few minutes.'; BATCH.i--; return false }
         P[preKey(it.a)] = { ok: 0, final: 1, ld: 1, t: Date.now(), err: msg.slice(0, 160) }; preSave(); return }
     }
   };
   const worker = async () => {
-    while (!BATCH.stop && !BATCH.full && !fatal && !over && BATCH.i < BATCH.todo.length) {
-      const c = gcounts(); if (!overFree && (c.geo || 0) >= GFREE.geo - 50) { over = 'Paused to stay inside Google\'s free monthly amount (' + GFREE.geo.toLocaleString('en-US') + ' address lookups). Save results now, or tap Continue to go past it; Google then bills your account.'; break }
+    while (!BATCH.stop && !BATCH.full && !fatal && BATCH.i < BATCH.todo.length) {
       const it = BATCH.todo[BATCH.i++]; const done = await one(it); if (done !== false) BATCH.done++;
       if (Date.now() - sayAt > 700) { sayAt = Date.now(); batchSay('Measuring… ' + BATCH.done.toLocaleString('en-US') + ' of ' + BATCH.items.length.toLocaleString('en-US')); batchDraw() }
     }
@@ -849,15 +849,15 @@ async function batchRun(overFree) {
   try { await Promise.all([worker(), worker(), worker()]) }
   finally { BATCH.running = false; const kept = preKeep(); try { lock && lock.release() } catch (e) {}
     batchCounts(); const end = BATCH.i >= BATCH.todo.length;
-    if (kept) batchSay(fatal || over || (BATCH.stop && !end ? 'Stopped. Tap Continue to pick up where it left off, or save what\'s done.' : end ? 'Done: ' + BATCH.ok.toLocaleString('en-US') + ' measured, ' + BATCH.bad.toLocaleString('en-US') + ' with no data. Tap Save results for the Prospector.' : ''), !!fatal, !!over);
+    if (kept) batchSay(fatal || (BATCH.stop && !end ? 'Stopped. Tap Continue to pick up where it left off, or save what\'s done.' : end ? 'Done: ' + BATCH.ok.toLocaleString('en-US') + ' measured, ' + BATCH.bad.toLocaleString('en-US') + ' with no data. Tap Save results for the Prospector.' : ''), !!fatal);
     batchDraw(); if (end && !fatal) preDownload() }
 }
 async function batchFromLink(m) { // m: [, b64, part, of, id, photo check]
-  BATCH.on = true; const part = +m[2], n = +m[3], id = m[4];
+  BATCH.on = true; if (!key) { $('keybox').hidden = true; $('main').hidden = false } const part = +m[2], n = +m[3], id = m[4];
   let list = []; try { list = await unpackList(m[1]) } catch (e) { batchSay('That part of the list could not be read. Send it from the Prospector again.', true); batchDraw(); return }
   let q = bqGet(); if (!q || q.id !== id || q.n !== n) q = { id, n, parts: {}, ph: m[5] ? 1 : 0 }; q.parts[part] = list;
   if (!bqSet(q)) { batchSay('This browser is out of room for the list.', true); batchDraw(); return }
-  batchLoad(); batchSay(BATCH.items.length ? 'List ready: ' + BATCH.items.length.toLocaleString('en-US') + ' addresses. ' + (key ? 'Tap Start.' : 'Save your Google key, then tap Start.') : ''); batchDraw();
+  batchLoad(); batchSay(BATCH.items.length ? 'List ready: ' + BATCH.items.length.toLocaleString('en-US') + ' addresses. Tap Start.' : ''); batchDraw();
   status(BATCH.items.length ? 'The Prospector\'s list is here.' : 'Part ' + part + ' of ' + n + ' received.');
 }
 window.__am.listMeasure = listMeasure; window.__am.gcounts = gcounts; window.__am.preFile = preFile; Object.defineProperty(window.__am, 'BATCH', { get: () => BATCH });
@@ -899,6 +899,6 @@ const fromLink = () => {
   try { history.replaceState(null, '', location.pathname + location.search) } catch (e) {}
   a = a.trim().slice(0, 200); if (!a) return; $('addr').value = a; if (key) run(); else status('Save your Google key, then tap Measure.') };
 fromLink(); window.addEventListener('hashchange', fromLink);
-if (!BATCH.on && bqGet()) { BATCH.on = true; batchLoad(); batchDraw() } // a list from the Prospector that isn't finished or closed yet
+if (!BATCH.on && bqGet()) { BATCH.on = true; if (!key) { $('keybox').hidden = true; $('main').hidden = false } batchLoad(); batchDraw() } // a list from the Prospector that isn't finished or closed yet
 $('keyf').addEventListener('submit', () => { if ($('addr').value.trim() && !$('out').innerHTML) setTimeout(run, 0) });
 }

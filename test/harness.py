@@ -54,6 +54,9 @@ def fake(page, roofs, maps=True, lot=None, place='ROOFTOP', lidar_down=False):
             if u.endswith('ept.json'): return js(EPT)
             if 'ept-hierarchy' in u: return js({'0-0-0-0': 5, '1-0-0-0': 5, '2-1-1-1': 5})
             return route.fulfill(headers=H, body=lidar(key) if '0-0-0-0.laz' in u else lidar(json.dumps([]), 0.001))
+        if 'geo.nj.gov' in u:
+            a = U.parse_qs(route.request.post_data)['SingleLine'][0]; ASKED[-1] = 'NJ'; c = lambda l, s=100: {'address': l, 'score': s, 'location': {'x': LNG, 'y': LAT}, 'attributes': {'Addr_type': 'PointAddress'}}
+            return js({'candidates': [] if 'Nowhere' in a else [c('2 Oak Street, Dover, New Jersey, 07801'), c('2 Oak Street, Dover, New Jersey, 08753')] if a.startswith('2 ') else [c(a)]})
         if 'services2.arcgis.com' in u: return js({'features': [{'geometry': {'rings': [[[LNG + x / KX, LAT + y / 111048] for x, y in lot + lot[:1]]]}}] if lot else []})
         if '/maps/api/js' in u and maps: return route.fulfill(content_type='text/javascript', body=MAPS.replace('CB', 'window.' + q['callback'][0] + '()' if 'callback' in q else ''))
         route.abort()

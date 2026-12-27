@@ -1,22 +1,13 @@
 /* Lidar Search, the page: address -> New Jersey's free address lookup -> only the lidar files over that house (USGS streaming copy) -> core.js measures the roof. No Google. */
 'use strict';
-const VER = '12/27 C', FT = 3.28084, SF = FT * FT, C = LidarCore, $ = id => document.getElementById(id);
-const GEO = 'https://geo.nj.gov/arcgis/rest/services/Tasks/NJ_Geocode/GeocodeServer/findAddressCandidates';
-const HALF = LidarRead.HALF, json = LidarRead.json, KEY = 'lidar-search', MAXH = 400;
+const VER = '12/27 D', FT = 3.28084, SF = FT * FT, C = LidarCore, $ = id => document.getElementById(id);
+const HALF = LidarRead.HALF, KEY = 'lidar-search', MAXH = 400;
 let CUR = null, BUSY = 0;
 const say = (t, bad) => { $('status').textContent = t; $('status').className = bad ? 'status bad' : 'status' };
 const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt !== undefined) e.textContent = txt; if (cls) e.className = cls; return e };
 const nf = (v, d = 0) => Number(v).toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
 const norm = a => String(a).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-async function findAddress(text) { // -> [{ label, lat, lng, exact }]
-  const ll = text.match(/^\s*(-?\d{2}\.\d+)\s*,\s*(-?\d{2,3}\.\d+)\s*$/); if (ll) return [{ label: text.trim(), lat: +ll[1], lng: +ll[2], exact: true }];
-  const j = await json(GEO, 'The state address lookup', { method: 'POST', body: new URLSearchParams({ SingleLine: text, outFields: 'Match_addr,Addr_type', outSR: '4326', maxLocations: '6', f: 'json' }) });
-  if (j.error) throw new Error('The state address lookup: ' + (j.error.message || 'error') + '.');
-  const seen = new Set(), A = (j.candidates || []).filter(c => c.score >= 78 && c.location && /address/i.test((c.attributes || {}).Addr_type || '')).map(c => ({ label: c.address, lat: c.location.y, lng: c.location.x, score: c.score, exact: /^(point|sub)/i.test(c.attributes.Addr_type) })).filter(c => { const k = norm(c.label); if (seen.has(k)) return false; seen.add(k); return true });
-  A.sort((a, b) => b.score - a.score || b.exact - a.exact); if (!A.length) return [];
-  return A[0].score >= 95 && (A.length < 2 || A[0].score - A[1].score >= 2 || A[0].exact && !A[1].exact) ? [A[0]] : A.slice(0, 5);
-}
 
 const books = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch (e) { return {} } };
 function keep(B) { const k = Object.keys(B); if (k.length > MAXH) k.sort((a, b) => (B[a].tw ? 1 : 0) - (B[b].tw ? 1 : 0) || B[a].at - B[b].at).slice(0, k.length - MAXH).forEach(x => delete B[x]); try { localStorage.setItem(KEY, JSON.stringify(B)); return true } catch (e) { return false } }
@@ -26,7 +17,7 @@ async function search(text, again) {
   if (old && old.v === VER && !again) { CUR = { rec: old, key: norm(text) }; show(); return say('Saved result from this device.') }
   $('go').disabled = true; $('out').textContent = ''; $('pic').hidden = $('tape').hidden = true; CUR = null; say('Finding the address…');
   try {
-    const A = await findAddress(text); if (me !== BUSY) return; if (!A.length) throw new Error('Address not found. Add the town and NJ.');
+    const A = await LidarRead.findAddress(text); if (me !== BUSY) return; if (!A.length) throw new Error('Address not found. Add the town and NJ.');
     if (A.length > 1) { say('Which one?'); A.forEach(a => { const b = el('button', a.label, 'pick'); b.type = 'button'; b.onclick = () => { $('addr').value = a.label; $('picks').textContent = ''; run(a, norm(a.label)) }; $('picks').append(b) }); return }
     await run(A[0], norm(text));
   } catch (e) { if (me === BUSY) say(e.message, true) } finally { if (me === BUSY) $('go').disabled = false }
