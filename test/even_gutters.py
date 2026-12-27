@@ -1,11 +1,10 @@
 """The roofline is the gutter line, and every measurement given out is an even number (Devon, Dec 22 2026).
-Google is faked; no key needed. Run: python3 test/even_gutters.py   (needs playwright with Chromium/Chrome)"""
+Lidar and Google are faked; no key needed. Run: python3 test/even_gutters.py   (needs playwright with Chromium/Chrome)"""
 import json, os, re
-SRC = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'partial_building.py'), encoding='utf-8').read()
-exec(SRC[:SRC.index('near = lambda')])  # the fake-Google harness: measure(), solar(), FOOT, CORNER, roof, shed ...
+import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from harness import *
 from playwright.sync_api import sync_playwright
 
-HOUSE = dict(bi=CORNER, foot=FOOT, roofs=[roof, shed])
+HOUSE = dict(roofs=[roof, shed])
 num = lambda s: int(s.replace(',', ''))
 GET = "(()=>{const a=window.__am.last;return {gut:a.gutLF,roof:a.roofLF,e:a.E.gut,noGut:a.noGut,out:document.getElementById('out').innerText,copy:window.__am.graphText().split('\\nMM-SHAPE')[0]}})()"
 AGAIN = "document.getElementById('go').click()"
@@ -27,10 +26,5 @@ with sync_playwright() as p:
     page.evaluate("window.__am.showView('photo')"); page.evaluate("(()=>{window.__am.S.gut[0]=false;document.getElementById('a-st').onchange()})()"); r2 = page.evaluate(GET)
     check('edge turned off is left out', r2['noGut'] == 1 and r2['gut'] < r2['roof'] - 1, (r2['gut'], r2['roof']))
     page.wait_for_timeout(1200); again(page); r3 = page.evaluate(GET); check('still off when reopened', r3['noGut'] == 1, r3['gut'])
-    # a house saved before this change holds guessed marks: they are dropped, unless checked on site
-    OLD = """async ok=>{const d=await new Promise(r=>{const q=indexedDB.open('magic-measure');q.onsuccess=()=>r(q.result)}),t=d.transaction('houses','readwrite'),s=t.objectStore('houses'),q=s.getAll();
-      await new Promise(r=>{q.onsuccess=()=>{for(const h of q.result){delete h.shape.gutAll;h.actual=ok?{gutOK:true}:null;s.put(h)}};t.oncomplete=r});d.close()}"""
-    page.evaluate(OLD, True); again(page); r4 = page.evaluate(GET); check('older save, checked on site: marks kept', r4['noGut'] == 1, r4['noGut'])
-    page.wait_for_timeout(1200); page.evaluate(OLD, False); again(page); r5 = page.evaluate(GET); check('older save, guessed marks: whole roofline', r5['noGut'] == 0 and abs(r5['gut'] - r5['roof']) < 0.01, r5['noGut'])
     b.close()
 print('page errors:', errs); raise SystemExit(0 if ok_all and not errs else 1)

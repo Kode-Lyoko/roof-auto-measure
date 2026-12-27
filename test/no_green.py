@@ -1,4 +1,4 @@
-"""The roof edge is not drawn over the house until a tool that changes it is on; nothing is green. Photo and live map. Google is faked.
+"""The roof edge is not drawn over the house until a tool that changes it is on; nothing is green. Photo and live map. Lidar and Google are faked.
 Run: python3 test/no_green.py   (needs playwright with Chromium/Chrome)"""
 import os, sys
 SRC = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'side_labels.py'), encoding='utf-8').read()

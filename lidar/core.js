@@ -160,10 +160,14 @@ const DEF = { over: 0.381, jog: 1.2, shift: 0, close: 0.8 }; // over: walls 1.25
 function measure(P, opt) {
   const o = Object.assign({}, DEF, opt || {}), { x, y, z, rn } = P, n = x.length; if (n < 200) return { err: 'few', n };
   const g = groundLevel(P), rp = roofPoints(P, g), { h, up, pl, on } = rp, C = clusters(on, x, y, 1.5); if (!C.length) return { err: 'noroof', n, h, up };
+  // lot: the property line around the pin. It only says which roof is this house; the sizes stay lidar's.
+  const lot = !o.pick && o.lot && o.lot.length >= 3 ? o.lot : null, inLot = i => inPoly(x[i], y[i], lot);
   // The building under the pin. If the pin is beside it, a big roof wins over a closer shed.
   const px = o.pick ? o.pick[0] : 0, py = o.pick ? o.pick[1] : 0; let best = null;
-  for (const c of C) { let d = Infinity; for (const i of c) d = Math.min(d, Math.hypot(x[i] - px, y[i] - py)); const v = d <= 1.5 ? d - 100 : o.pick ? d : d - Math.min(1, c.length / 500) * 8; if (!best || v < best.v) best = { c, d, v } }
+  for (const c of C) { let d = Infinity; for (const i of c) d = Math.min(d, Math.hypot(x[i] - px, y[i] - py)); const v = d <= 1.5 ? d - 100 : o.pick ? d : d - Math.min(1, c.length / 500) * 8 - (lot && c.filter(inLot).length > c.length / 2 ? 50 : 0); if (!best || v < best.v) best = { c, d, v } }
   if (best.d > (o.pick ? 6 : 30)) return { err: 'noroof', n, h, up };
+  // Attached homes read as one roof. When a good part of it lies past the property line, keep this lot's part.
+  let split = false; if (lot) { const out = inset(lot, areaOf(lot) > 0 ? -1.2 : -1.2), past = best.c.filter(i => !inPoly(x[i], y[i], out)).length, own = best.c.filter(inLot); if (past > best.c.length * 0.12 && own.length >= 60) { best = Object.assign({}, best, { c: own }); split = true } }
   const mem = new Set(best.c);
   const pts = [...mem], cell = 0.25, M0 = makeMask(pts, x, y, 0, cell, o.close), C0 = contour(M0); if (C0.length < 4) return { err: 'noroof', n, h, up };
   const tryAt = t => { // sides at one turn of the building, and how ragged the points are along them
@@ -190,12 +194,12 @@ function measure(P, opt) {
   const reach = o.reach || Infinity, cut = roof.some(p => Math.max(Math.abs(p[0]), Math.abs(p[1])) > reach - 1), under = inPoly(px, py, roof);
   const f = sides.filter(s => s.fit && s.rough !== undefined), hidden = tot ? hid / tot : 0;
   const lf = perim(roof), wlf = perim(wall), e1 = 1 / (dens || 1) * 0.35 + 0.1, band = Math.max(3, Math.min(30, (8 * e1 / lf + (angled ? 0.05 : 0) + hidden * 0.15 + miss * 0.5) * 100));
-  const why = []; let score = 100 - 2 * band; const cap = (v, t) => { if (score > v) score = v; why.push(t) };
+  const why = [], limits = []; let score = 100 - 2 * band; const cap = (v, t) => { if (score > v) score = v; why.push(t); limits.push([v, t]) };
   if (cut) cap(30, 'The building runs past the area that was read.'); if (A < 45) cap(40, 'This roof is small. It may be a garage or shed: tap the house on the picture.'); if (A > 700) cap(50, 'This is a big roof. It may be more than one home.');
   if (hidden > 0.3) cap(45, 'Trees hide ' + Math.round(hidden * 100) + '% of the roof edge.'); else if (hidden > 0.12) cap(65, 'Trees hide ' + Math.round(hidden * 100) + '% of the roof edge.');
-  if (dens < 1.5) cap(45, 'Few lidar points hit this roof.'); if (angled) cap(60, 'Some sides are not square to each other, so corners are less exact.'); if (!under && !o.pick) cap(55, 'The address pin is ' + Math.round(best.d * 3.28084) + ' ft from this roof. Check it is the right house.');
-  cap(70, 'Walls are set 1.25 ft inside the roof edge. Tape one wall.');
-  return { ok: true, n, h, up, pts, roof, wall, th, dens, roofLF: lf, roofSF: A, wallLF: wlf, wallSF: Math.abs(areaOf(wall)), eave, peak: pctl(pts.map(i => h[i]), 0.99), slope: med(slopes), sloped: A * (fac.length ? fac.reduce((t, v) => t + v, 0) / fac.length : 1), miss, hidden, angled, under, band, score: Math.max(0, Math.round(score)), why, edgeRough: f.length ? med(f.map(s => s.rough)) : NaN, others: C.length - 1 };
+  if (split) cap(60, 'Attached home: the roof was cut at the property line, which can be a few feet off.'); if (dens < 1.5) cap(45, 'Few lidar points hit this roof.'); if (angled) cap(60, 'Some sides are not square to each other, so corners are less exact.'); if (!under && !o.pick) cap(55, 'The address pin is ' + Math.round(best.d * 3.28084) + ' ft from this roof. Check it is the right house.');
+  const own = limits.slice(); cap(70, 'Walls are set 1.25 ft inside the roof edge. Tape one wall.');
+  return { ok: true, n, h, up, pts, roof, wall, th, dens, roofLF: lf, roofSF: A, wallLF: wlf, wallSF: Math.abs(areaOf(wall)), eave, peak: pctl(pts.map(i => h[i]), 0.99), slope: med(slopes), sloped: A * (fac.length ? fac.reduce((t, v) => t + v, 0) / fac.length : 1), miss, hidden, angled, under, split, limits: own, band, score: Math.max(0, Math.round(score)), why, edgeRough: f.length ? med(f.map(s => s.rough)) : NaN, others: C.length - 1 };
 }
 const API = { merc, unmerc, ground, nodeBox, nodesOver, measure, perim, areaOf, inset, inPoly, DEF, _: { dropJogs, toSides, fromSides, contour, dp, headingOf } };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.LidarCore = API;

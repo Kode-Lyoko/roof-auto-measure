@@ -6,41 +6,25 @@ let CAL = null, learned = 5;
 const learnStats = () => ({ houses: learned });
 const body = src.slice(start, end);
 const { confidence, TIER, tierFit } = new Function('CAL', 'learnStats', body + '; return { confidence, TIER, tierFit };')(CAL, learnStats);
-const base = { wallFP: false, wallSet: false, edited: false, gut: [true, true] };
-const E = lf => ({ lf, sf: lf * 2, gut: 3, why: [] });
-// clean map trace: walls traced on the map, low error -> auto
-let c = confidence({ small: false, forced: false, cutoff: false }, { ...base, wallSet: true }, E(2));
-assert.ok(c.score >= 80 && c.tier === 'auto', 'map trace should auto-fill: ' + JSON.stringify(c));
-// Google building outline, no flags -> auto
-c = confidence({ small: false, forced: false, cutoff: false }, { ...base, wallFP: true }, E(3));
-assert.strictEqual(c.tier, 'auto');
+const base = { wallSet: false, edited: false, gut: [true, true] };
+const E = lf => ({ lf, sf: lf * 2, gut: 3, why: [] }), res = (...limits) => ({ ld: { limits } });
+// walls traced on the map, low error -> auto
+let c = confidence(res(), { ...base, wallSet: true }, E(2)); assert.ok(c.score >= 80 && c.tier === 'auto', 'map trace should auto-fill: ' + JSON.stringify(c));
 // uncalibrated overhang guess is capped at 60 -> check on site, never auto
-c = confidence({ small: false, forced: false }, { ...base }, E(3));
-assert.strictEqual(c.score, 60); assert.strictEqual(c.tier, 'check');
-// small piece of house -> manual
-c = confidence({ small: true, forced: false }, { ...base, wallFP: true }, E(70));
-assert.strictEqual(c.tier, 'manual'); assert.ok(c.score <= 20);
-// forced box -> capped at 40 -> manual
-c = confidence({ small: false, forced: 'box' }, { ...base, wallFP: true }, E(15));
-assert.strictEqual(c.score, 40); assert.strictEqual(c.tier, 'manual');
-// hand-edited outline clears the small/forced caps
-c = confidence({ small: true, forced: false }, { ...base, wallSet: true, edited: true }, E(2));
-assert.strictEqual(c.tier, 'auto');
-// Google's building outline doesn't match the photo: measured by hand, unless the roof in the photo could be measured instead (site check); your own outline clears both
-c = confidence({ fpMiss: true }, { ...base, wallFP: true }, E(3)); assert.strictEqual(c.score, 40); assert.strictEqual(c.tier, 'manual');
-c = confidence({ fpOff: { ground: 20, past: 5 } }, { ...base, wallSet: true }, E(2)); assert.strictEqual(c.score, 70); assert.strictEqual(c.tier, 'check');
-c = confidence({ fpUnseen: true }, { ...base, wallFP: true }, E(3)); assert.strictEqual(c.score, 70); assert.strictEqual(c.tier, 'check');
-assert.strictEqual(confidence({ fpUnseen: true }, { ...base, wallSet: true, edited: true }, E(2)).tier, 'auto');
-assert.strictEqual(confidence({ fpOff: { ground: 20, past: 5 } }, { ...base, wallSet: true, edited: true }, E(2)).tier, 'auto');
-assert.strictEqual(confidence({ fpMiss: true }, { ...base, wallSet: true, edited: true }, E(2)).tier, 'auto');
+c = confidence(res(), { ...base }, E(3)); assert.strictEqual(c.score, 60); assert.strictEqual(c.tier, 'check');
+// what lidar found wrong caps the score and is named
+c = confidence(res([45, 'Trees hide 40% of the roof edge.']), { ...base, wallSet: true }, E(2)); assert.strictEqual(c.score, 45); assert.strictEqual(c.tier, 'manual'); assert.ok(c.why.includes('Trees hide 40% of the roof edge'));
+c = confidence(res([30, 'a'], [65, 'b']), { ...base, wallSet: true }, E(2)); assert.strictEqual(c.score, 30);
+// your own fix of the outline clears it
+assert.strictEqual(confidence(res([30, 'a']), { ...base, wallSet: true, edited: true }, E(2)).tier, 'auto');
 // score never goes below 0 or above 100
-assert.ok(confidence({ small: false }, { ...base, wallFP: true }, E(80)).score >= 0);
-assert.ok(confidence({ small: false }, { ...base, wallSet: true }, E(0)).score <= 100);
+assert.ok(confidence(res(), { ...base, wallSet: true }, E(80)).score >= 0);
+assert.ok(confidence(res(), { ...base, wallSet: true }, E(0)).score <= 100);
 // no saved houses lowers the score for guessed gutters
 learned = 0;
-const withNone = confidence({ small: false }, { ...base, wallFP: true }, E(3)).score;
+const withNone = confidence(res(), { ...base, wallSet: true }, E(3)).score;
 learned = 5;
-const withSome = confidence({ small: false }, { ...base, wallFP: true }, E(3)).score;
+const withSome = confidence(res(), { ...base, wallSet: true }, E(3)).score;
 assert.ok(withNone < withSome, 'guessed gutters should lower the score');
 assert.deepStrictEqual(Object.keys(TIER), ['auto', 'check', 'manual']);
 // tierFit: refits cut-offs from real misses

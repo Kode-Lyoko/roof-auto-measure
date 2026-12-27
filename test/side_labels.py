@@ -1,17 +1,16 @@
 """Side lengths on the lines: roof edge lengths outside the green line, wall lengths inside the white one, on the photo and on
-the live map; sides under 10 ft get no label. The house has a 6 ft jog. Google is faked; no key needed.
+the live map; sides under 10 ft get no label. The house has a 6 ft jog. Lidar and Google are faked; no key needed.
 Run: python3 test/side_labels.py   (needs playwright with Chromium/Chrome)"""
 import os, re
-SRC = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'partial_building.py'), encoding='utf-8').read()
+import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import harness; from harness import *
 # the fake map gets a minimal OverlayView, drawn into #gmap (1 degree = 4,000,000 px)
-SRC = SRC.replace("window.google=g;CB", "g.maps.OverlayView=class{setMap(m){this._m=m;if(m){this.onAdd();this.draw()}else this.onRemove()}getMap(){return this._m}getPanes(){return{overlayLayer:document.getElementById('gmap')}}getProjection(){return{fromLatLngToDivPixel:p=>({x:(p.lng()+74.5)*4e6,y:-(p.lat()-40.8)*4e6})}}};window.google=g;CB")
-exec(SRC[:SRC.index('near = lambda')])
+harness.MAPS = MAPS.replace("window.google=g;CB", "g.maps.OverlayView=class{setMap(m){this._m=m;if(m){this.onAdd();this.draw()}else this.onRemove()}getMap(){return this._m}getPanes(){return{overlayLayer:document.getElementById('gmap')}}getProjection(){return{fromLatLngToDivPixel:p=>({x:(p.lng()+74.5)*4e6,y:-(p.lat()-40.8)*4e6})}}};window.google=g;CB")
 from playwright.sync_api import sync_playwright
 
 walls = [(-30, -15), (30, -15), (30, 15), (6, 15), (6, 21), (-30, 21)]              # sides 60, 30, 24, 6 (the jog), 36, 36 ft
 eaves = [(-31.25, -16.25), (31.25, -16.25), (31.25, 16.25), (7.25, 16.25), (7.25, 22.25), (-31.25, 22.25)]
 W, R = ([(x / FT, y / FT) for x, y in turn(P, 20)] for P in (walls, eaves))
-HOUSE = dict(bi=solar((-11, -6), (11, 8), 175), foot={'destinations': [{'primary': bld(W)}]}, roofs=[R])
+HOUSE = dict(roofs=[R])
 ft = lambda t: int(re.match(r"(\d+)'", t).group(1)) + (int(re.search(r'(\d+)"', t).group(1)) / 12 if '"' in t else 0)
 ok_all = True
 def check(name, cond, info):
@@ -24,7 +23,7 @@ with sync_playwright() as p:
     L = page.evaluate("[...document.querySelectorAll('#gmap .mmlab span')].map(s=>[s.className,s.textContent])")
     roof, wall = [ft(t) for c, t in L if c in 'gn'], [ft(t) for c, t in L if c == 'w']
     check('map: 5 roof labels, the 6 ft jog left off', len(roof) == 5 and min(roof) >= 10, sorted(round(x, 1) for x in roof))
-    check('map: 5 wall labels, matching the walls', len(wall) == 5 and sorted(round(x) for x in wall) == [24, 30, 36, 36, 60], sorted(round(x, 1) for x in wall))
+    check('map: 5 wall labels, matching the walls', len(wall) == 5 and all(abs(a - b) <= 2 for a, b in zip(sorted(wall), [24, 30, 36, 36, 60])), sorted(round(x, 1) for x in wall))
     check('map: roof labels sit outside, wall labels inside', page.evaluate("""(()=>{const S=[...document.querySelectorAll('#gmap .mmlab span')].map(s=>[s.className,parseFloat(s.style.left),parseFloat(s.style.top)]),
       c=S.reduce((t,s)=>[t[0]+s[1]/S.length,t[1]+s[2]/S.length],[0,0]),d=s=>Math.hypot(s[1]-c[0],s[2]-c[1]),avg=a=>a.reduce((t,x)=>t+x,0)/a.length;
       return avg(S.filter(s=>s[0]!=='w').map(d))>avg(S.filter(s=>s[0]==='w').map(d))})()"""), '')

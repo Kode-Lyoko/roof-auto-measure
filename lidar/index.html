@@ -41,10 +41,11 @@ summary{cursor:pointer;font-weight:600;min-height:30px}
 <div class="grid"><div id="pic" hidden><canvas id="cv" width="900" height="900" role="img" aria-label="Roof seen from above, colored by height, with the measured outline"></canvas><p class="hint" id="pichint"></p></div><div id="out"></div></div>
 <section class="card" id="tape" hidden><h2>Compare with your tape</h2><form id="tf"><label>Structure LF you taped<input id="t-wall" type="number" inputmode="decimal" min="0" step="any"></label><label>Roof edge LF, if you have it<input id="t-roof" type="number" inputmode="decimal" min="0" step="any"></label><button class="pri">Save</button></form><p class="hint" id="tres" aria-live="polite"></p></section>
 <details class="card" id="hist"><summary>Houses on this device · <span id="hn">0</span></summary><p id="acc" class="hint"></p><table><tbody id="hl"></tbody></table><div class="row"><button type="button" id="copy">Copy results, no addresses</button><button type="button" id="clear">Clear this list</button></div></details>
-<p class="hint">Lidar: U.S. Geological Survey, 3D Elevation Program. Address lookup: New Jersey Office of GIS. The address you type is sent only to that state lookup. Results stay in this browser.</p>
+<p class="hint">Lidar: U.S. Geological Survey, 3D Elevation Program. Address and property lines: New Jersey Office of GIS. The address you type is sent only to that state lookup. Results stay in this browser.</p>
 </main>
 <script src="vendor/copc-lazperf.js"></script>
-<script src="core.js?v=2"></script>
-<script src="page.js?v=2"></script>
+<script src="core.js?v=4"></script>
+<script src="read.js?v=4"></script>
+<script src="page.js?v=3"></script>
 </body>
 </html>
