@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0d0f">
+<title>Lidar Search</title>
+<style>
+:root{color-scheme:dark;--bg:#121416;--card:#1c2024;--ink:#e6e2d8;--mute:#a3a9ae;--line:#343a40;--acc:#d79a2b;--on:#e0a84a;--red:#ff7a4d}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,sans-serif}
+header{display:flex;align-items:center;gap:10px;min-height:60px;padding:8px 16px;background:#0b0d0f;border-bottom:2px solid var(--acc)}
+header h1{margin:0;font:800 22px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;flex:1}header span{font-weight:600;font-size:14px;color:var(--on)}
+main{max-width:980px;margin:0 auto;padding:16px}
+form{display:flex;flex-wrap:wrap;gap:8px}
+input{font:16px inherit;font-family:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:46px}#addr{flex:1 1 18em}
+button{font:600 15px inherit;font-family:inherit;min-height:46px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#121416}button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.status{margin:10px 0;color:var(--mute);min-height:1.5em}.status.bad{color:var(--red)}
+.grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;align-items:start}@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+#cv{width:100%;height:auto;border-radius:12px;display:block;background:#0b0d0f;touch-action:manipulation}
+h2{font-size:18px;margin:0 0 10px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.kpis div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+.kpis b{display:block;font-size:26px;color:var(--on);line-height:1.1}.kpis small{font-size:13px;color:var(--mute);display:block}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:15px}td{padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:top}td:last-child{text-align:right}
+.hint{color:var(--mute);font-size:14px;margin:8px 0}.row{display:flex;flex-wrap:wrap;gap:8px}.why{margin:8px 0;padding-left:20px;font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:16px}.card label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute);flex:1 1 9em}
+.lnk{background:none;border:0;padding:0;min-height:44px;color:var(--on);text-align:left}.pick{display:block;width:100%;text-align:left;margin-top:6px}
+summary{cursor:pointer;font-weight:600;min-height:30px}
+</style>
+</head>
+<body>
+<header><h1>Lidar Search</h1><span>Test page</span></header>
+<main>
+<form id="f"><input id="addr" type="text" autocomplete="off" placeholder="Address with town, NJ" aria-label="Property address"><button class="pri" id="go">Search</button></form>
+<p class="status" id="status" aria-live="polite">Type a New Jersey address. Only the lidar points around that house are read.</p>
+<div id="picks"></div>
+<div class="grid"><div id="pic" hidden><canvas id="cv" width="900" height="900" role="img" aria-label="Roof seen from above, colored by height, with the measured outline"></canvas><p class="hint" id="pichint"></p></div><div id="out"></div></div>
+<section class="card" id="tape" hidden><h2>Compare with your tape</h2><form id="tf"><label>Structure LF you taped<input id="t-wall" type="number" inputmode="decimal" min="0" step="any"></label><label>Roof edge LF, if you have it<input id="t-roof" type="number" inputmode="decimal" min="0" step="any"></label><button class="pri">Save</button></form><p class="hint" id="tres" aria-live="polite"></p></section>
+<details class="card" id="hist"><summary>Houses on this device · <span id="hn">0</span></summary><p id="acc" class="hint"></p><table><tbody id="hl"></tbody></table><div class="row"><button type="button" id="copy">Copy results, no addresses</button><button type="button" id="clear">Clear this list</button></div></details>
+<p class="hint">Lidar: U.S. Geological Survey, 3D Elevation Program. Address lookup: New Jersey Office of GIS. The address you type is sent only to that state lookup. Results stay in this browser.</p>
+</main>
+<script src="vendor/copc-lazperf.js"></script>
+<script src="core.js?v=1"></script>
+<script src="page.js?v=1"></script>
+</body>
+</html>
