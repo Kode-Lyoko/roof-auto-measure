@@ -230,7 +230,7 @@ function lidarPic(P, m, n, px) {
     for (let y = Math.max(0, cy - s); y <= Math.min(n - 1, cy + s); y++) for (let x = Math.max(0, cx - s); x <= Math.min(n - 1, cx + s); x++) { const j = y * n + x; R[j] = c[0]; G[j] = c[1]; B[j] = c[2] } } });
   return { w: n, h: n, bands: [R, G, B], px };
 }
-window.__am = { graphText, shapeFt, calibrate, get CAL() { return CAL }, get OVER() { return OVER }, rowsToBook, parseCSV, readXlsx, importFile, addToBook, book, errorBand, confidence, tierFit, edgeFeatures, learnStats, ll2px, get G() { return G }, sideLabels, get MINLAB() { return MINLAB }, showView, mapTool, mapType, px2ll, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
+window.__am = { preAll, prePack, graphText, shapeFt, calibrate, get CAL() { return CAL }, get OVER() { return OVER }, rowsToBook, parseCSV, readXlsx, importFile, addToBook, book, errorBand, confidence, tierFit, edgeFeatures, learnStats, ll2px, get G() { return G }, sideLabels, get MINLAB() { return MINLAB }, showView, mapTool, mapType, px2ll, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
 
 // ---- picture + editable outline ----
 // S holds the live outline in image pixels. Edges flagged false in S.gut have no gutter (gable ends, porches).
@@ -729,7 +729,7 @@ function suggest() { // type-ahead: matches street, town, zip or customer name; 
 }
 
 // Shown with every result, so a screenshot tells which version measured. Change it together with ?v= in index.html, which makes phones load the new file.
-const VER = '12/27 C';
+const VER = '12/27 D';
 let busy = false;
 // One address to one house from lidar. Used by Measure and by the Prospector's lists, so both follow the same rules. There is no other source: with no roof in the lidar there is no number.
 const NOROOF = 'No roof found in the lidar at this address. It may be under trees or newer than the survey. Measure by hand.';
@@ -773,12 +773,17 @@ async function listMeasure(addr) {
 // Results stay on this device (am-pre) and go back to the Prospector as one file: "Save results for the Prospector".
 const BQK = 'am-bq', PREK = 'am-pre', PRE_DAYS = 30;
 const preKey = a => String(a || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); // same as the Prospector's address key
-function preAll() { try { const o = JSON.parse(localStorage.getItem(PREK)); return o && typeof o === 'object' ? o : {} } catch (e) { return {} } }
+// Results are kept short: iPhone Safari gives a page about 2.6 million characters, and 6,400 full records need 3.8 million. Each house is one row of
+// PF fields, and texts that repeat (reasons, flight dates) are kept once in w.
+const PF = ['label', 'wk', 'wall', 'wallE', 'sf', 'sfE', 'roof', 'gutE', 'roofSF', 'gut', 'rise'];
+function prePack(P) { const w = [], at = new Map(), i = t => { if (!at.has(t)) { at.set(t, w.length); w.push(t) } return at.get(t) }, p = {};
+  for (const k in P) { const e = P[k]; if (!mine(e)) continue; const r = e.r; p[k] = e.ok ? [e.t, i(r.flown), r.conf.score, i(r.conf.tier), r.conf.why.map(i), ...PF.map(f => r[f])] : [e.t, i(e.err || '')] } return { v: 2, w, p } }
+function preAll() { try { const o = JSON.parse(localStorage.getItem(PREK)); if (!o || typeof o !== 'object') return {}; if (o.v !== 2) return o; const P = {};
+  for (const k in o.p) { const x = o.p[k]; P[k] = x.length > 2 ? { ok: 1, t: x[0], r: Object.assign({ src: 'lidar', ld: 1, ph: 1, ga: 0, lo: 1, flown: o.w[x[1]], conf: { score: x[2], tier: o.w[x[3]], why: x[4].map(n => o.w[n]) } }, Object.fromEntries(PF.map((f, n) => [f, x[5 + n]]))) } : { ok: 0, final: 1, ld: 1, t: x[0], err: o.w[x[1]] } } return P } catch (e) { return {} } }
 let PRE = null; const preMap = () => PRE || (PRE = preAll());
 let preSaveT = 0; function preSave() { clearTimeout(preSaveT); preSaveT = setTimeout(preKeep, 400) }
 function preKeep() {
-  const P = preMap(), put = () => { try { localStorage.setItem(PREK, JSON.stringify(P)); return true } catch (e) { return false } }; clearTimeout(preSaveT); if (put()) return true;
-  for (const k in P) if (P[k].ok ? !(P[k].r && P[k].r.ld) : !P[k].ld) delete P[k]; if (put()) return true; // results from before lidar are never used again
+  const P = preMap(), put = () => { try { localStorage.setItem(PREK, JSON.stringify(prePack(P))); return true } catch (e) { return false } }; clearTimeout(preSaveT); if (put()) return true; // results from before lidar are not kept
   BATCH.full = true; batchSay('This browser is out of room to keep more results. Tap Save results for the Prospector now.', true); return false }
 // does this saved result count? Only when it came from lidar
 const mine = r => !!r && !!(r.ok ? r.r && r.r.ld : r.final && r.ld);
