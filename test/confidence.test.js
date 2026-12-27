@@ -1,7 +1,7 @@
 // Unit check for the confidence score: node test/confidence.test.js
 const fs = require('fs'), assert = require('assert');
 const src = fs.readFileSync(__dirname + '/../app.js', 'utf8');
-const start = src.indexOf('const TIER = {'), end = src.indexOf('const pm = (v, p)');
+const start = src.indexOf('const TIER = {'), end = src.indexOf('const low = (v, p)');
 let CAL = null, learned = 5;
 const learnStats = () => ({ houses: learned });
 const body = src.slice(start, end);

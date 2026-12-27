@@ -55,8 +55,8 @@ with sync_playwright() as p:
     send(L, 'p1'); page.wait_for_selector('#bgo'); t = page.inner_text('#batchbox'); assert 'Photo check 6 addresses' in t and '0 of 950' in t and '0 measured' in t, t
     name, f = go(); assert name.startswith('photo-check-') and f['type'] == 'magic-measure-pre' and [x['a'] for x in f['items']] == L, f
     by = {x['a'].split(',')[0]: x for x in f['items']}
-    r = by['5 Right St']; assert r['ph'] == 1 and r['src'] == 'photo' and near(r['roof'], 173.6, 2) and near(r['wall'], 163.6, 2) and near(r['roofSF'], 1787.5, 2) and r['conf']['score'] >= 80 and r['conf']['tier'] == 'auto', r
-    w = by['2 Wrong St']; assert w['ph'] == 1 and w['off'] == 1 and near(w['roof'], 173.6, 2) and near(w['wall'], 163.6, 2) and w['conf']['score'] <= 70 and w['conf']['tier'] != 'auto' and "doesn't match the roof" in w['conf']['why'][0], w
+    r = by['5 Right St']; assert r['ph'] == 1 and r['src'] == 'photo' and r['lo'] == 1 and near(r['roof'], 173.6 * (1 - r['gutE'] / 100), 2) and near(r['wall'], 163.6 * (1 - r['wallE'] / 100), 2) and near(r['roofSF'], 1787.5, 2) and r['conf']['score'] >= 80 and r['conf']['tier'] == 'auto', r
+    w = by['2 Wrong St']; assert w['ph'] == 1 and w['off'] == 1 and near(w['roof'], 173.6 * (1 - w['gutE'] / 100), 2) and near(w['wall'], 163.6 * (1 - w['wallE'] / 100), 2) and w['conf']['score'] <= 70 and w['conf']['tier'] != 'auto' and "doesn't match the roof" in w['conf']['why'][0], w
     n = by['40 Right St']; assert n['np'] == 1 and 'ph' not in n and n['conf']['score'] <= 70 and n['conf']['why'][0] == 'Google has no roof photo here', n
     assert 'err' in by['9 Nowhere Ln'] or by['9 Nowhere Ln'].get('np'), by['9 Nowhere Ln']
     assert state['flaky'] and all(v == 1 for v in asked.values()) and count() == 5, ('one roof photo call a house, also after a dropped connection', asked, count())
