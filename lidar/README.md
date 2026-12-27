@@ -8,6 +8,10 @@ Type a New Jersey address and get the roof edge, structure, height and pitch fro
 - **Walls are an estimate:** 1.25 ft inside the roof edge, the same start as Magic Measure. The score stops at 70 because of it.
 - **Compare with your tape** saves your numbers in this browser only and shows the typical miss. "Copy results" leaves addresses out.
 
+- **Known limits:** porch roofs count as roof, and attached homes read as one building.
+
+First live check, Dec 27 2026, against sizes published in National Register nominations: Dey Mansion main block 52 x 35 ft, lidar walls 51.5 x 37.5 ft; Steuben House 67 ft long, lidar 68.5 ft.
+
 Files: `core.js` (the math, no page or network code), `page.js`, `index.html`, and `vendor/`: copc.js (MIT) with laz-perf (Apache 2.0), as shipped with Potree.
 
 When `core.js` or `page.js` changes, change `VER` in `page.js` and `?v=` in `index.html` together. Saved results from an older `VER` are read again.
