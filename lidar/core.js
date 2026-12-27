@@ -188,9 +188,9 @@ function measure(P, opt) {
   const Uh = hash(pts, x, y, 1), ev = []; for (let i = 0; i < roof.length; i++) { const a = roof[i], b = roof[(i + 1) % roof.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), hs = []; if (l < 2) continue; for (let t = 0.5; t < l; t += 0.5) near(Uh, a[0] + (b[0] - a[0]) * t / l, a[1] + (b[1] - a[1]) * t / l, 0.6, j => hs.push(h[j])); if (hs.length > 3) ev.push({ h: pctl(hs, 0.25), l }) }
   ev.sort((a, b) => a.h - b.h); let half = ev.reduce((t, e) => t + e.l, 0) / 2, eave = NaN; for (const e of ev) { half -= e.l; if (half <= 0) { eave = e.h; break } }
   const slopes = [], fac = []; for (const i of best.c) if (pl[i].rms < 0.08) { const t = Math.hypot(pl[i].a, pl[i].b); slopes.push(t); fac.push(Math.sqrt(1 + t * t)) }
-  // trees: raised points that aren't roof, close to the outline
-  const rough = up.filter(i => !mem.has(i)), T = hash(rough, x, y, 1); let hid = 0, tot = 0;
-  for (let i = 0; i < roof.length; i++) { const a = roof[i], b = roof[(i + 1) % roof.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let t = 0.5; t < l; t++) { const X = a[0] + (b[0] - a[0]) * t / l, Y = a[1] + (b[1] - a[1]) * t / l; let k = 0, r = 0; near(T, X, Y, 1, () => k++); near(Uh, X, Y, 1.2, () => r++); tot++; if (k > r || !r) hid++ } }
+  // trees: raised points that aren't anyone's roof, close to the outline
+  const roofs = new Set(on), rough = up.filter(i => !mem.has(i) && !roofs.has(i)), T = hash(rough, x, y, 1); let hid = 0, tot = 0;
+  for (let i = 0; i < roof.length; i++) { const a = roof[i], b = roof[(i + 1) % roof.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let t = 0.5; t < l; t++) { const X = a[0] + (b[0] - a[0]) * t / l, Y = a[1] + (b[1] - a[1]) * t / l; let k = 0, r = 0; near(T, X, Y, 1, () => k++); near(Uh, X, Y, 1.2, () => r++); tot++; if (k > r || !r && !split) hid++ } }
   const reach = o.reach || Infinity, cut = roof.some(p => Math.max(Math.abs(p[0]), Math.abs(p[1])) > reach - 1), under = inPoly(px, py, roof);
   const f = sides.filter(s => s.fit && s.rough !== undefined), hidden = tot ? hid / tot : 0;
   const lf = perim(roof), wlf = perim(wall), e1 = 1 / (dens || 1) * 0.35 + 0.1, band = Math.max(3, Math.min(30, (8 * e1 / lf + (angled ? 0.05 : 0) + hidden * 0.15 + miss * 0.5) * 100));
