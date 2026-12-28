@@ -84,10 +84,21 @@ function shapeLL() {
 }
 // called after every report(): the first report of a fresh measure is lidar's untouched result ("auto"), the latest is "final"
 function archiveNote() { if (!RUN || !last || !S) return; if (!RUN.auto) RUN.auto = nums(last); clearTimeout(saveT); saveT = setTimeout(archiveSave, 800) }
+// Devon, Dec 27 2026: "Delete old google ones". Takes out what Google measured; what you typed on site stays. False: nothing is left worth keeping.
+const isGoogle = h => !!(h.before || h.final && !h.final.ld || h.shape && !h.shape.ld);
+function dropGoogle(h) {
+  delete h.before; if (h.actual) { delete h.actual.googleSF; if (!Object.keys(h.actual).some(k => k !== 't' && h.actual[k])) delete h.actual }
+  if (h.shape && !h.shape.ld) delete h.shape; h.runs = (h.runs || []).filter(x => x.final && x.final.ld); if (h.final && !h.final.ld) { delete h.final; delete h.auto; delete h.pick }
+  return !!(h.final || h.actual || h.hand || h.basePct);
+}
+async function deleteGoogle() {
+  const L = (await housesAll()).filter(isGoogle); let kept = 0; for (const h of L) { if (dropGoogle(h)) { kept++; await housePut(h) } else await idb('houses', 'readwrite', s => { s.delete(h.k) }) }
+  ARCH = await housesAll(); calibrate(); showArchive(); status('Deleted the Google measurements of ' + L.length + ' house' + (L.length === 1 ? '' : 's') + '.' + (kept ? ' ' + kept + ' stayed on the list with your on-site numbers or a lidar result.' : ''));
+}
 async function archiveSave() {
   if (!RUN || !last || !S) return; const run = RUN, L = last, sh = shapeLL(), k = houseKey(L.label); if (!k || !sh) return;
   const old = await houseGet(L.label) || { k, label: L.label, first: run.t, runs: [] }, fin = nums(L), t = tests().find(x => x.label === L.label);
-  if (old.final && !old.final.ld && !old.before) old.before = { auto: old.auto, final: old.final, shape: old.shape && (old.shape.edited || old.shape.wallSet) ? old.shape : null }; // measured from Google before Dec 27 2026: kept to look back at, never used
+  if (isGoogle(old)) dropGoogle(old); // the lidar result takes its place
   const runs = (old.runs || []).filter(x => x.t !== run.t); runs.push({ t: run.t, auto: run.auto, final: fin, restored: !!run.restored }); while (runs.length > 20) runs.shift();
   const bp = houseKey(L.label) in BPCT ? BPCT[houseKey(L.label)] : old.basePct || 0;
   const rec = Object.assign(old, { basePct: bp, label: L.label, addr: run.addr || old.addr || '', updated: Date.now(), auto: run.restored && old.auto ? old.auto : run.auto, final: fin, pick: S.res.pick || null, shape: sh, hand: t ? t.hand : old.hand || null,
@@ -165,7 +176,7 @@ function accHTML() {
 const dstr = t => { try { return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) } catch (e) { return '' } };
 function archText() { // for pasting to Claude: lidar's first try vs your final outline vs your hand number
   return ARCH.map(h => { const a = h.auto || {}, f = h.final || {}, p = (x, y) => x > 0 && y > 0 ? ((x - y) / y * 100 >= 0 ? '+' : '') + ((x - y) / y * 100).toFixed(1) + '%' : '';
-    return [h.label, dstr(h.updated), (f.ld ? 'lidar' + (f.flown ? ' flown ' + f.flown : '') : 'from Google, before lidar') + ', first: structure ' + nE(a.wallLF || 0) + ' LF, roof edge ' + nE(a.roofLF || 0) + ' LF, gutters ' + nE(a.gutLF || 0) + ' LF',
+    return [h.label, dstr(h.updated), (f.ld ? 'lidar' + (f.flown ? ' flown ' + f.flown : '') : h.final ? 'from Google, before lidar' : 'not measured from lidar yet') + ', first: structure ' + nE(a.wallLF || 0) + ' LF, roof edge ' + nE(a.roofLF || 0) + ' LF, gutters ' + nE(a.gutLF || 0) + ' LF',
       'final: structure ' + nE(f.wallLF || 0) + ' LF (' + (f.wallSet ? 'walls traced on map' : f.wallFP ? 'inside the roof edge' : 'overhang ' + (f.over || OVER) + ' ft') + '), roof edge ' + nE(f.roofLF || 0) + ' LF, gutters ' + nE(f.gutLF || 0) + ' LF, ' + nE(f.wallSF || 0) + ' sq ft' + (f.edited ? ', roof fixed by hand' : ''),
       'your fixes ' + p(f.wallLF, a.wallLF), h.actual ? 'on site: ' + [h.actual.gutLF ? 'gutters ' + h.actual.gutLF + ' LF (MM ' + p(f.gutLF, h.actual.gutLF) + ')' : '', h.actual.atticSF ? 'attic ' + h.actual.atticSF + ' sq ft (MM est ' + p(f.atticEst, h.actual.atticSF) + ')' : '', h.actual.baseSF ? 'basement/crawl ' + h.actual.baseSF + ' sq ft (MM est ' + p(f.baseEst, h.actual.baseSF) + ')' : '', h.actual.found ? FOUND[h.actual.found] : '', h.actual.stories ? h.actual.stories + ' stories' : '', h.actual.gutOK ? 'gutter edges checked' : ''].filter(Boolean).join(', ') : '', h.hand ? 'your LF ' + h.hand + ' (final ' + p(f.wallLFg || f.wallLF, h.hand) + ')' : '', 'measured ' + (h.runs || []).length + 'x'].filter(Boolean).join(' | ') }).join('\n');
 }
@@ -174,7 +185,8 @@ function showArchive() {
   const fx = ARCH.filter(h => h.auto && h.final && h.auto.wallLF > 0 && Math.abs(h.final.wallLF - h.auto.wallLF) > 0.5);
   $('archstat').textContent = ARCH.length ? (fx.length ? 'Your fixes changed structure LF on ' + fx.length + ' of ' + ARCH.length + ' houses, by ' + (fx.reduce((t, h) => t + Math.abs(h.final.wallLF - h.auto.wallLF) / h.auto.wallLF * 100, 0) / fx.length).toFixed(1) + '% on average.' : 'No hand fixes yet.') + (CAL && CAL.map ? ' Calibration also uses ' + CAL.map + ' house' + (CAL.map > 1 ? 's' : '') + ' with walls traced on the map.' : '') : '';
   if ($('archacc')) $('archacc').innerHTML = accHTML() + tierHTML();
-  el.innerHTML = ARCH.slice(0, 60).map((h, i) => { const f = h.final || {}; return '<tr><td><button type="button" class="lnk" data-arch="' + i + '">' + esc(h.label) + '</button><small>' + esc(dstr(h.updated)) + (f.ld ? '' : ' · from Google, measure again') + (f.wallSet ? ' · walls traced' : '') + (h.hand ? ' · your ' + n0(h.hand) + ' LF' : '') + '</small></td><td>' + nE(low(f.wallLFg || f.wallLF, (f.E || {}).lf || 0)) + ' LF</td></tr>' }).join('');
+  const old = ARCH.filter(isGoogle).length, gb = $('archgoog'); if (gb && gb.dataset.arm !== '1') { gb.hidden = !old; gb.textContent = 'Delete ' + old + ' old Google measurement' + (old === 1 ? '' : 's') }
+  el.innerHTML = ARCH.slice(0, 60).map((h, i) => { const f = h.final || {}; return '<tr><td><button type="button" class="lnk" data-arch="' + i + '">' + esc(h.label) + '</button><small>' + esc(dstr(h.updated)) + (f.ld ? '' : h.final ? ' · from Google, not used' : ' · not measured from lidar yet') + (f.wallSet ? ' · walls traced' : '') + (h.hand ? ' · your ' + n0(h.hand) + ' LF' : '') + '</small></td><td>' + (h.final ? nE(low(f.wallLFg || f.wallLF, (f.E || {}).lf || 0)) + ' LF' : '–') + '</td></tr>' }).join('');
 }
 function exportArchive() {
   const blob = new Blob([JSON.stringify({ app: 'magic-measure-archive', v: 1, saved: new Date().toISOString(), houses: ARCH }, null, 1)], { type: 'application/json' });
@@ -184,7 +196,7 @@ function exportArchive() {
 async function importArchive(file) {
   let j; try { j = JSON.parse(await file.text()) } catch (e) { return status('That file isn\'t a Magic Measure archive.', true) }
   const L = j && j.app === 'magic-measure-archive' && Array.isArray(j.houses) ? j.houses : null; if (!L) return status('That file isn\'t a Magic Measure archive.', true);
-  let add = 0; for (const h of L) { if (!h || typeof h.label !== 'string' || !h.k) continue; const old = await houseGet(h.label); if (!old || (h.updated || 0) > (old.updated || 0)) { await housePut(Object.assign({}, h, { k: houseKey(h.label) })); add++ } }
+  let add = 0; for (const h of L) { if (!h || typeof h.label !== 'string' || !h.k || isGoogle(h) && !dropGoogle(h)) continue; const old = await houseGet(h.label); if (!old || (h.updated || 0) > (old.updated || 0)) { await housePut(Object.assign({}, h, { k: houseKey(h.label) })); add++ } }
   ARCH = await housesAll(); calibrate(); showArchive(); status(add + ' house' + (add === 1 ? '' : 's') + ' added or updated from the file.');
 }
 async function geocode(addr) {
@@ -456,14 +468,14 @@ function roofPic(sh) {
   return null;
 }
 function graphText(withPic) {
-  const sh = shapeFt(); if (!sh) return notesText();
+  const sh = S && S.res.ld ? shapeFt() : null; if (!sh) return notesText(); // only a lidar outline leaves this page
   const all = sh.roof.concat(sh.wall || []), cx = (Math.min(...all.map(p => p[0])) + Math.max(...all.map(p => p[0]))) / 2, cy = (Math.min(...all.map(p => p[1])) + Math.max(...all.map(p => p[1]))) / 2;
   const q = P => P && P.map(p => [Math.round((p[0] - cx) * 100) / 100, Math.round((p[1] - cy) * 100) / 100]);
   const gut = (view === 'map' && G.roof ? G.gut : S.gut) || [];
   const conf = last && last.conf ? { score: last.conf.score, tier: last.conf.tier } : null; // tier tells the graph whether to auto-fill
   let pic = null; if (withPic) try { pic = roofPic(sh) } catch (e) {} // no picture is better than no numbers
   const n2 = v => Math.round(v * 100) / 100;
-  return notesText() + (pic ? '\nMM-PHOTO ' + JSON.stringify({ v: 1, x: n2(pic.x - cx), y: n2(pic.y - cy), w: n2(pic.w), h: n2(pic.h), src: pic.src }) : '') + '\nMM-SHAPE ' + JSON.stringify({ v: 1, roof: q(sh.roof), wall: q(sh.wall), gut: sh.roof.map((_, i) => gut[i] !== false), walls: last && last.wallSet ? 'traced' : 'est', conf });
+  return notesText() + (pic ? '\nMM-PHOTO ' + JSON.stringify({ v: 1, x: n2(pic.x - cx), y: n2(pic.y - cy), w: n2(pic.w), h: n2(pic.h), src: pic.src }) : '') + '\nMM-SHAPE ' + JSON.stringify({ v: 1, roof: q(sh.roof), wall: q(sh.wall), gut: sh.roof.map((_, i) => gut[i] !== false), walls: last && last.wallSet ? 'traced' : 'est', src: 'lidar', conf }); // src: The Inspector takes no outline without it
 }
 // Opened from the Property graph (#a=...&ret=1): send the numbers and outlines back to the graph window after every measure
 // or edit, so the graph fills in by itself. Only the page that opened this one receives it.
@@ -729,7 +741,7 @@ function suggest() { // type-ahead: matches street, town, zip or customer name; 
 }
 
 // Shown with every result, so a screenshot tells which version measured. Change it together with ?v= in index.html, which makes phones load the new file.
-const VER = '12/27 D';
+const VER = '12/27 E';
 let busy = false;
 // One address to one house from lidar. Used by Measure and by the Prospector's lists, so both follow the same rules. There is no other source: with no roof in the lidar there is no number.
 const NOROOF = 'No roof found in the lidar at this address. It may be under trees or newer than the survey. Measure by hand.';
@@ -889,6 +901,7 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 $('archimp').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importArchive(f) });
 $('archcopy').onclick = async () => status(await copyText(archText()) ? 'Archive copied (' + ARCH.length + ' house' + (ARCH.length === 1 ? '' : 's') + '). Paste it to Claude to look for misses.' : 'Copy was blocked.', false);
 $('archlist').addEventListener('click', e => { const b = e.target.closest('[data-arch]'); if (!b) return; const h = ARCH[+b.dataset.arch]; if (!h) return; $('addr').value = h.addr || h.label; run() });
+$('archgoog').onclick = async e => { const b = e.currentTarget; if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = 'Tap again to delete for good'; setTimeout(() => { if (b.dataset.arm) { b.dataset.arm = ''; showArchive() } }, 4000); return } b.dataset.arm = ''; await deleteGoogle() };
 $('archclear').onclick = async e => { const b = e.currentTarget; if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = 'Tap again to delete all'; setTimeout(() => { b.dataset.arm = ''; b.textContent = 'Delete archive' }, 4000); return }
   b.dataset.arm = ''; b.textContent = 'Delete archive'; await idb('houses', 'readwrite', s => { s.clear() }); await idb('net', 'readwrite', s => { s.clear() }); ARCH = []; showArchive(); calibrate(); status('Archive deleted on this device.') };
 $('chkey').onclick = () => showKey(true);

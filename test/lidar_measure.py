@@ -22,12 +22,12 @@ with sync_playwright() as p:
     g.wait_for_timeout(1200); g.click('#go'); wait(g); ok('the pick is remembered for the address', near(g.evaluate('__am.last.roofLF'), a, .5)); g.evaluate("document.getElementById('fresh').click()"); g.click('#go'); wait(g); ok('Start over goes back to the pin', near(g.evaluate('__am.last.roofLF'), r['roof'], .5))
     # a fixed corner comes back; an untouched outline is measured again
     g.wait_for_timeout(1200); g.evaluate("(()=>{const G=__am.G,q=G.roof.getPath().getArray()[0];G.roof.getPath().setAt(0,new google.maps.LatLng(q.lat()-0.00005,q.lng()))})()"); f = g.evaluate('__am.last.roofLF'); g.wait_for_timeout(1200); g.click('#go'); wait(g); ok('your fix comes back', near(g.evaluate('__am.last.roofLF'), f, .2) and 'as you left it' in g.inner_text('#status'), g.inner_text('#status'))
-    # a house from before lidar: measured again, old kept aside, teaches nothing
+    # a house from before lidar: measured again, the Google numbers go, teaches nothing
     g = new(); measure(g, fresh=False, **HOUSE); g.wait_for_timeout(1200); h = g.evaluate(DBALL)[0]; w = [[LAT, LNG], [LAT + .0002, LNG], [LAT + .0002, LNG + .0002]]
     for i in range(4): g.evaluate(PUT, {**h, 'k': f'old{i}', 'label': f'Old {i}', 'actual': {'structLF': 200, 'googleSF': 999}, 'final': {**h['final'], 'ld': 0, 'roofLF': 400}})
     g.evaluate(PUT, {**h, 'final': {**h['final'], 'ld': 0, 'wallLF': 111}, 'auto': {'wallLF': 111}, 'shape': {'roof': w, 'edited': True, 'gutAll': 1, 'gut': [True] * 3}, 'pick': None}); g.reload(); g.wait_for_timeout(400)
     ok('older Google houses do not calibrate the walls', g.evaluate('__am.CAL') is None and g.evaluate('__am.OVER') == 1.25); g.fill('#addr', '1 Sample Rd'); g.click('#go'); wait(g); ok('older Google outline is not reused', near(g.evaluate('__am.last.roofLF'), per(eave_ft), 2) and 'came from Google' in g.inner_text('#status'), g.inner_text('#status'))
-    g.wait_for_timeout(1200); h2 = [x for x in g.evaluate(DBALL) if x['label'].startswith('1 Sample')][0]; ok('the older one is kept to look back at', h2['before']['final']['wallLF'] == 111 and h2['before']['shape']['edited'] and h2['final']['ld'] == 1)
+    g.wait_for_timeout(1200); h2 = [x for x in g.evaluate(DBALL) if x['label'].startswith('1 Sample')][0]; ok('the lidar result replaces the old Google one', 'before' not in h2 and h2['final']['ld'] == 1 and h2['shape']['ld'] == 1, h2)
     # your tape teaches the wall distance, from lidar houses only
     for i in range(3): g.evaluate(PUT, {**h2, 'k': f'new{i}', 'label': f'New {i}', 'before': None, 'actual': {'structLF': 284}, 'final': {**h2['final'], 'roofLF': 300, 'wallLF': 290, 'wallSet': False}})
     g.reload(); g.wait_for_timeout(500); ok('three taped lidar houses set the wall distance', g.evaluate('__am.OVER') == 2 and g.evaluate('__am.CAL.n') == 3, g.evaluate('__am.CAL'))

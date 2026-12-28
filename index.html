@@ -54,12 +54,12 @@ table{width:100%;border-collapse:collapse;margin:12px 0;font-size:15px}td{paddin
 <div class="row"><label class="filebtn"><span>Load report files</span><input type="file" id="bookfile" accept=".xlsx,.csv,.json,.txt" multiple></label><button type="button" id="bookclear">Clear address book</button></div>
 <p class="hint">Or paste addresses, one per line (or a copied spreadsheet with headers):</p><textarea id="bookta" rows="3" aria-label="Paste addresses"></textarea><div class="row"><button type="button" id="bookpaste">Save pasted addresses</button></div></details>
 <details class="card bookbox"><summary>Archive (every measurement, this device) · <span id="archn"></span></summary>
-<p class="hint">Every house you measure is saved here with your final outline, numbers and gutter marks. Measuring it again reads the lidar again and puts your fixes back. Houses measured from Google before lidar are kept to look back at, but are measured again and teach nothing. Google's address answers are deleted after 30 days, as Google's terms require.</p>
+<p class="hint">Every house you measure is saved here with your final outline, numbers and gutter marks. Measuring it again reads the lidar again and puts your fixes back. Every outline comes from lidar. Old Google measurements are never used; you can delete them below, and what you typed on site stays. Google's address answers are deleted after 30 days, as Google's terms require.</p>
 <label class="hint chk"><input type="checkbox" id="fresh"> Start over from lidar on the next Measure (ignore what's saved)</label>
 <p class="hint" id="archstat"></p>
 <div id="archacc"></div>
 <table><tbody id="archlist"></tbody></table>
-<div class="row"><button type="button" id="archexp">Save archive file</button><label class="filebtn alt"><span>Load archive file</span><input type="file" id="archimp" accept=".json,application/json"></label><button type="button" id="archcopy">Copy for Claude</button><button type="button" id="archclear">Delete archive</button></div>
+<div class="row"><button type="button" id="archexp">Save archive file</button><label class="filebtn alt"><span>Load archive file</span><input type="file" id="archimp" accept=".json,application/json"></label><button type="button" id="archcopy">Copy for Claude</button><button type="button" id="archgoog" hidden></button><button type="button" id="archclear">Delete archive</button></div>
 <p class="hint">Save the file now and then: Safari can clear a website's saved data if you don't open it for about a week (adding Magic Measure to your Home Screen avoids that).</p></details>
 <section id="batchbox" class="card" hidden aria-live="polite"></section>
 <p class="status" id="status" aria-live="polite"></p>
@@ -72,6 +72,6 @@ table{width:100%;border-collapse:collapse;margin:12px 0;font-size:15px}td{paddin
 <script src="lidar/vendor/copc-lazperf.js"></script>
 <script src="lidar/core.js?v=5"></script>
 <script src="lidar/read.js?v=5"></script>
-<script src="app.js?v=1227d"></script>
+<script src="app.js?v=1227e"></script>
 </body>
 </html>

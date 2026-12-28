@@ -14,7 +14,8 @@ Type an address and get the roof edge (gutter line) in linear feet, the estimate
 - **Wrong building:** Lidar view › **Pick building**, then tap the right roof. The pick is remembered for that address.
 - **Attached homes** are cut at the property line (New Jersey parcel map), which can be a few feet off. The score stops at 60.
 - **Porch roofs** count as roof.
-- **Houses measured from Google before lidar** are measured again. The old numbers stay in the archive (`before`) to look back at. They don't calibrate anything.
+- **Houses measured from Google before lidar** are measured again. The lidar result replaces the Google one. Old Google numbers are never used and don't calibrate anything. **Delete old Google measurements** in the archive removes them all at once; what you typed on site stays.
+- **Rule: every outline comes from lidar.** No other outline source, not even as a fallback. `test/lidar_only.test.js` checks it.
 
 The version that measured a house is shown behind its score. When `app.js` changes, change `VER` in it and `?v=` in `index.html` together, so phones don't keep running the old file.
 
