@@ -52,6 +52,8 @@ Every measurement is saved in the browser's IndexedDB on this device (database `
 - `houses`: one record per address with lidar's first numbers ("auto"), the latest numbers and outline after your fixes ("final"), up to 20 past runs, and the on-site numbers you enter. Measuring the same address again reads the lidar again and puts back an outline you changed. Tick "Start over from lidar" to ignore it.
 - `net`: Google's address answers, deleted after 30 days as Google's terms require.
 
+To take back a wrong on-site number, clear the field and save. It leaves the archive and the test list, so nothing is learned from it (`python3 test/undo_actual.py`).
+
 Attic sq ft is the lidar structure sq ft.
 
 Basement/crawl sq ft is estimated as a share of the structure footprint. For basement/crawl you can also tap 100%, 75%, 50% or 25% of the foundation; the pick is saved with the house, and tapping it again goes back to the learned share. The share is learned from houses with on-site numbers: the same foundation and stories first, then the same foundation, then all houses. Until 3 houses have numbers, it defaults to 90%. The archive card shows the average miss for each item against your on-site numbers, with the last 10 houses compared to earlier ones. Houses whose walls you traced on the live map also feed the overhang calibration.

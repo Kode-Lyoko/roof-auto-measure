@@ -133,8 +133,8 @@ function footEst(wallSF, act, skipK, pct) {
   return { base: f === 'slab' && !pct ? 0 : wallSF * b.r, baseWhy: b, slab: f === 'slab' && !pct, pct };
 }
 function actHTML(L) {
-  const h = curHouse(), a = Object.assign({}, h && h.actual || {}, ACTD[houseKey(L.label)] || {}), t = tests().find(x => x.label === L.label), v = k => a[k] != null && a[k] !== '' ? esc(a[k]) : '';
-  const hand = a.structLF != null ? a.structLF : t ? t.hand : '', num = (id, lab, ph, val) => '<label class="act"><span>' + lab + '</span><input id="' + id + '" type="number" inputmode="decimal" min="0" step="any" placeholder="' + ph + '" value="' + esc(val) + '"></label>';
+  const h = curHouse(), d = ACTD[houseKey(L.label)], a = Object.assign({}, h && h.actual || {}, d || {}), t = tests().find(x => x.label === L.label), v = k => a[k] != null && a[k] !== '' ? esc(a[k]) : '';
+  const hand = a.structLF != null ? a.structLF : d ? '' : t ? t.hand : h && h.hand || '', num = (id, lab, ph, val) => '<label class="act"><span>' + lab + '</span><input id="' + id + '" type="number" inputmode="decimal" min="0" step="any" placeholder="' + ph + '" value="' + esc(val) + '"></label>';
   return '<div class="card test"><h2>On-site numbers (what you actually measured)</h2><p class="hint">Fill in what you have after the inspection; leave the rest blank. These are what Magic Measure learns from.</p>' +
     '<div class="actg">' + num('hand', 'Structure LF', 'e.g. 148', hand) + num('a-gut', 'Gutter LF', nE(L.low.gut), v('gutLF')) +
     '<label class="act"><span>Foundation</span><select id="a-found"><option value="">Not set</option>' + Object.keys(FOUND).map(k => '<option value="' + k + '"' + (a.found === k ? ' selected' : '') + '>' + FOUND[k] + '</option>').join('') + '</select></label>' +
@@ -146,12 +146,12 @@ function actHTML(L) {
 function readAct() { const g = id => { const e = $(id); return e ? e.value.trim() : '' }, n = id => { const x = parseFloat(g(id)); return x > 0 ? Math.round(x * 10) / 10 : null };
   return { structLF: n('hand'), gutLF: n('a-gut'), atticSF: n('a-attic'), baseSF: n('a-base'), found: g('a-found'), stories: g('a-st'), gutOK: !!($('a-gutok') && $('a-gutok').checked) } }
 async function saveActual() {
-  if (!last) return; const a = readAct(), k = houseKey(last.label);
-  if (!a.structLF && !a.gutLF && !a.atticSF && !a.baseSF && !a.found && !a.stories && !a.gutOK) { status('Type at least one on-site number first.', true); return }
+  if (!last) return; const a = readAct(), k = houseKey(last.label), h = curHouse(); // clearing what you saved takes it back, even the only number
+  if (!(h && (h.actual || h.hand)) && !tests().some(t => t.label === last.label) && !a.structLF && !a.gutLF && !a.atticSF && !a.baseSF && !a.found && !a.stories && !a.gutOK) { status('Type at least one on-site number first.', true); return }
   if (a.gutOK) confirmGutters(); // the gutter marks on this outline become a learning example
-  if (a.structLF) { const L = tests().filter(t => t.label !== last.label); L.push({ label: last.label, hand: a.structLF, wall: r1(last.wallLF), roof: r1(last.roofLF), sf: Math.round(last.wallSF), edited: last.edited, wallSet: !!last.wallSet, ld: 1 }); try { localStorage.setItem(TESTK, JSON.stringify(L)) } catch (e) {} }
+  { const L = tests().filter(t => t.label !== last.label); if (a.structLF) L.push({ label: last.label, hand: a.structLF, wall: r1(last.wallLF), roof: r1(last.roofLF), sf: Math.round(last.wallSF), edited: last.edited, wallSet: !!last.wallSet, ld: 1 }); try { localStorage.setItem(TESTK, JSON.stringify(L)) } catch (e) {} }
   delete ACTD[k]; clearTimeout(saveT); await archiveSave();
-  const rec = await houseGet(last.label); if (rec) { rec.actual = Object.assign(rec.actual && rec.actual.googleSF ? { googleSF: rec.actual.googleSF } : {}, a, { t: Date.now() }); rec.hand = a.structLF || rec.hand || null; await housePut(rec) }
+  const rec = await houseGet(last.label); if (rec) { rec.actual = Object.assign(rec.actual && rec.actual.googleSF ? { googleSF: rec.actual.googleSF } : {}, a, { t: Date.now() }); rec.hand = a.structLF || null; await housePut(rec) }
   ARCH = await housesAll(); calibrate(); showArchive(); if (S) report();
   status('On-site numbers saved to the archive.' + (CAL ? ' Structure calibration: overhang ' + CAL.over + ' ft, typical miss ' + CAL.loo.toFixed(1) + '%.' : ''));
 }
@@ -750,7 +750,7 @@ function suggest() { // type-ahead: matches street, town, zip or customer name; 
 }
 
 // Shown with every result, so a screenshot tells which version measured. Change it together with ?v= in index.html, which makes phones load the new file.
-const VER = '12/28 A';
+const VER = '12/28 B';
 let busy = false;
 // One address to one house from lidar. Used by Measure and by the Prospector's lists, so both follow the same rules. There is no other source: with no roof in the lidar there is no number.
 const NOROOF = 'No roof found in the lidar at this address. It may be under trees or newer than the survey. Measure by hand.';
