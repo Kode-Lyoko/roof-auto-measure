@@ -71,16 +71,15 @@ const houseKey = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const houseGet = label => idb('houses', 'readonly', s => s.get(houseKey(label)));
 const housesAll = () => idb('houses', 'readonly', s => s.getAll()).then(a => (a || []).sort((x, y) => y.updated - x.updated));
 const housePut = rec => idb('houses', 'readwrite', s => { s.put(rec) });
-let RUN = null, RESTORE = null, saveT = 0, ARCH = [];
+let RUN = null, saveT = 0, ARCH = [];
 let BATCH = { on: false, running: false, items: [], todo: [], parts: null, done: 0, ok: 0, bad: 0, i: 0, stop: false, why: '' };
 const r1 = v => Math.round((v || 0) * 10) / 10;
 function nums(L) { return { wallLF: r1(L.wallLF), wallLFg: r1(L.wallLFg || L.wallLF), lfK: L.lfK ? Math.round(L.lfK * 1000) / 1000 : 1, wallSF: Math.round(L.wallSF || 0), wallSFg: Math.round(L.wallSFg || L.wallSF || 0), sfK: L.sfK ? Math.round(L.sfK * 1000) / 1000 : 1, gutLF: r1(L.gutLF), roofLF: r1(L.roofLF), roofSF: Math.round(L.roofSF || 0), slopeSF: Math.round(L.slopeSF || 0), pitch: r1(L.pitch), spouts: L.spouts, noGut: L.noGut,
   E: { lf: r1(L.E.lf), sf: r1(L.E.sf), gut: r1(L.E.gut) }, conf: L.conf ? { score: L.conf.score, tier: L.conf.tier } : null, src: L.src, wallSet: !!L.wallSet, wallFP: false, forced: '', small: false, ld: 1, flown: L.flown || '', edited: !!L.edited, over: OVER, atticEst: Math.round(L.atticSF || 0), baseEst: Math.round(L.baseSF || 0) } }
 function shapeLL() {
   const q = p => [Math.round(p.lat * 1e7) / 1e7, Math.round(p.lng * 1e7) / 1e7];
-  if (view === 'map' && G.roof) { const f = a => a.map(p => q({ lat: p.lat(), lng: p.lng() })); return { ld: 1, src: 'map', roof: f(pathArr(G.roof)), wall: f(pathArr(G.wall)), gut: G.gut.slice(), gutAll: 1, wallSet: !!G.wallSet, wallFP: false, edited: !!G.edited, moved: !!G.moved, lined: 1 } }
-  if (!S || S.P.length < 3) return null; const f = P => P.map(p => q(px2ll(p, S.res)));
-  return { ld: 1, src: 'photo', roof: f(S.P), wall: f(wallPx()), gut: S.gut.slice(), gutAll: 1, wallSet: false, wallFP: false, edited: roofEdited(), lined: 1 };
+  if (!S || S.P.length < 3) return null; const f = P => P.map(p => q(onMap(p))); // where the live map shows it; off is how far Move outline slid it
+  return { ld: 1, src: view, roof: f(S.P), wall: f(wallPx()), gut: S.gut.slice(), gutAll: 1, wallSet: !!S.wall, wallFP: false, edited: roofEdited(), moved: !!S.off, off: S.off || undefined, lined: 1 };
 }
 // called after every report(): the first report of a fresh measure is lidar's untouched result ("auto"), the latest is "final"
 function archiveNote() { if (!RUN || !last || !S) return; if (!RUN.auto) RUN.auto = nums(last); clearTimeout(saveT); saveT = setTimeout(archiveSave, 800) }
@@ -109,8 +108,12 @@ async function archiveSave() {
 function restoreShape(rec, res) {
   const s = rec && rec.shape; if (!s || !s.ld || !s.roof || s.roof.length < 3) return false;
   if (!s.edited && !s.wallSet && !s.moved && !(s.gut && s.gut.includes(false))) return false; // you never changed it: measure again
-  S.P = s.roof.map(([lat, lng]) => ll2px({ lat, lng }, res)); S.gut = s.gut && s.gut.length === S.P.length ? s.gut.slice() : allGutters(S.P);
-  RESTORE = { res, s: Object.assign({}, s, { gut: S.gut.slice() }) }; return true;
+  const O = S.orig.P, at = a => a.map(([lat, lng]) => ll2px({ lat: lat - (S.off ? S.off[0] : 0), lng: lng - (S.off ? S.off[1] : 0) }, res)), wall = s.wallSet && s.wall && s.wall.length >= 3 ? s.wall : null; let P = at(s.roof);
+  const dx = P[0][0] - O[0][0], dy = P[0][1] - O[0][1], q = px2ll(O[0], res);
+  if (s.moved) S.off = s.off || (!s.edited && samePts(P.map(p => [p[0] - dx, p[1] - dy]), O, 1) ? [s.roof[0][0] - q.lat, s.roof[0][1] - q.lng] : null); // before Dec 28 2026 the archive didn't say how far
+  P = at(s.roof); if (s.edited || !samePts(P, O, 1)) S.P = P; // still lidar's outline: keep lidar's own points
+  if (!s.edited) S.same = JSON.stringify(S.P); // only gutters, walls or its place on Satellite changed: not a fix, so lidar's warnings still count
+  S.gut = s.gut && s.gut.length === S.P.length ? s.gut.slice() : allGutters(S.P); S.wall = wall && at(wall); return true;
 }
 // ---- on-site numbers and learned estimates (Devon, Dec 17 2026: improve accuracy for gutters, attic and basement/crawl sq ft) ----
 // Your on-site numbers are the ground truth. Attic and basement/crawl can't be seen from above, so they're estimated as a share
@@ -245,7 +248,8 @@ function lidarPic(P, m, n, px) {
 window.__am = { preAll, prePack, graphText, shapeFt, calibrate, get CAL() { return CAL }, get OVER() { return OVER }, rowsToBook, parseCSV, readXlsx, importFile, addToBook, book, errorBand, confidence, tierFit, edgeFeatures, learnStats, ll2px, get G() { return G }, sideLabels, get MINLAB() { return MINLAB }, showView, mapTool, mapType, px2ll, perim, area, inset, get S() { return S }, get last() { return last } }; // for testing
 
 // ---- picture + editable outline ----
-// S holds the live outline in image pixels. Edges flagged false in S.gut have no gutter (gable ends, porches).
+// S holds the outline for both views, in image pixels. Edges flagged false in S.gut have no gutter (gable ends, porches). S.wall: walls you moved
+// on the live map (null: they follow the roof edge). S.off: how far Move outline slid it on Satellite, in degrees; the lidar picture never needs that.
 let S = null, base = null, mode = '', drag = null, meas = null, lastTap = { t: 0, i: -1 };
 const ftOf = d => d * S.f; // image pixels -> feet
 const sideFt = i => { const P = S.P, q = P[(i + 1) % P.length]; return ftOf(Math.hypot(q[0] - P[i][0], q[1] - P[i][1])) };
@@ -256,7 +260,7 @@ function setup(res) {
   for (let i = 0; i < w * h; i++) { img.data[i * 4] = R[i]; img.data[i * 4 + 1] = G ? G[i] : R[i]; img.data[i * 4 + 2] = B ? B[i] : R[i]; img.data[i * 4 + 3] = 255 }
   bx.putImageData(img, 0, 0);
   const k = w / res.mw;
-  S = { res, f: res.rgb.px * M2FT, P: res.ol ? res.ol.px.map(p => [p[0] * k, p[1] * k]) : [], orig: null, gut: [] };
+  S = { res, f: res.rgb.px * M2FT, P: res.ol ? res.ol.px.map(p => [p[0] * k, p[1] * k]) : [], orig: null, gut: [], wall: null, off: null };
   S.gut = allGutters(S.P); S.orig = { P: S.P.map(p => p.slice()), gut: S.gut.slice() };
   meas = null; setMode('');
 }
@@ -273,9 +277,10 @@ function sideLabels(P, lenOf, out, gap, size) { // P: points on screen (y down).
   return L;
 }
 const samePts = (A, B, eps) => A.length === B.length && A.every((p, i) => Math.abs(p[0] - B[i][0]) < eps && Math.abs(p[1] - B[i][1]) < eps);
-const roofEdited = () => JSON.stringify(S.P) !== JSON.stringify(S.orig.P);
+const roofEdited = () => { const p = JSON.stringify(S.P); return p !== JSON.stringify(S.orig.P) && p !== S.same };
+const onMap = p => { const q = px2ll(p, S.res); return S.off ? { lat: q.lat + S.off[0], lng: q.lng + S.off[1] } : q }; // image pixel -> where the live map shows it
 // Walls: the overhang inside the lidar roof edge. Lidar sees roofs from above, never walls. Only walls you move yourself on the live map leave the roof.
-const wallPx = () => inset(S.P, OVER / S.f);
+const wallPx = () => S.wall || inset(S.P, OVER / S.f);
 // The roof edge isn't drawn over the house (Devon, Dec 23 2026: "Remove green outline"). It shows, in the yellow of its lengths, only while a
 // tool that changes it is on. Edges with no gutter stay marked in orange.
 const EDGE = '#ffd166', showsEdge = t => t === 'move' || t === 'slide' || t === 'roof' || t === 'gut' || t === 'del';
@@ -338,19 +343,20 @@ function move(e) {
   if (drag.meas) meas[1] = p; else S.P[drag.i] = p; draw(); e.preventDefault();
 }
 function up() { if (!drag) return; const was = drag; drag = null; if (was.meas) { if (Math.hypot(meas[1][0] - meas[0][0], meas[1][1] - meas[0][1]) < 2) meas = null; draw() } else changed() }
-function changed() { draw(); report() }
+function changed() { G.res = null; draw(); report() } // the live map is drawn again from S when you go back to it
 function pickAt(p) { // the pin was on the wrong building: measure the one you tapped, from the points already here
   const o = S.res, px = o.rgb.px, res = lidarRes(o.label, o.at, o.h, [(p[0] - o.rgb.w / 2) * px, (o.rgb.h / 2 - p[1]) * px]);
   if (!res.ol) { status('No roof there. Tap the middle of a roof.', true); return }
-  RUN = { t: Date.now(), addr: RUN && RUN.addr || $('addr').value.trim(), auto: null }; RESTORE = null; G.res = null; view = 'photo'; setup(res); $('v-map').disabled = false; draw(); report(); status('Measured the building you tapped. It is kept for this address.');
+  RUN = { t: Date.now(), addr: RUN && RUN.addr || $('addr').value.trim(), auto: null }; G.res = null; view = 'photo'; setup(res); $('v-map').disabled = false; draw(); report(); status('Measured the building you tapped. It is kept for this address.');
 }
-function resetOutline() { S.P = S.orig.P.map(p => p.slice()); S.gut = S.orig.gut.slice(); changed(); status('Outline reset to lidar\'s.') }
+function toLidar() { S.P = S.orig.P.map(p => p.slice()); S.gut = S.orig.gut.slice(); S.wall = S.off = null }
+function resetOutline() { toLidar(); changed(); status('Outline reset to lidar\'s.') }
 
 function canvasMeasures() {
   const n = S.P.length, ft = n >= 3 ? S.P.map(p => [ftOf(p[0]), ftOf(p[1])]) : null, W = ft ? wallPx().map(p => [ftOf(p[0]), ftOf(p[1])]) : null, edited = roofEdited();
-  return { src: 'photo', wallFP: false, sides: ft ? S.P.map((_, i) => sideFt(i)) : [], gut: S.gut, roofLF: ft ? perim(ft) : 0, roofSF: ft ? area(ft) : 0, wallLF: W ? perim(W) : 0, wallSF: W ? area(W) : 0, edited };
+  return { src: 'photo', wallSet: !!S.wall, wallFP: false, sides: ft ? S.P.map((_, i) => sideFt(i)) : [], gut: S.gut, roofLF: ft ? perim(ft) : 0, roofSF: ft ? area(ft) : 0, wallLF: W ? perim(W) : 0, wallSF: W ? area(W) : 0, edited };
 }
-function report() { if (!S || !S.res.ld) return; report0(); sendToGraph(); archiveNote() }
+function report() { if (!S || !S.res.ld) return; if (view === 'map') fromMap(); report0(); sendToGraph(); archiveNote() }
 function report0() {
   const res = S.res, m = view === 'map' && G.roof ? mapMeasures() : canvasMeasures();
   const { roofLF, roofSF, wallLF, wallSF, sides, edited } = m;
@@ -363,7 +369,7 @@ function report0() {
   const fe = footEst(wallSF, Object.assign({}, ch && ch.actual || {}, ACTD[hk0] || {}), hk0, BPCT[hk0] || 0), at = { v: wallSF, why: 'lidar structure sq ft' };
   const CF = confidence(res, m, E), spouts = gutLF > 0 ? Math.max(runs, Math.ceil(low(gutLF, E.gut) / 35)) : 0;
   last = { conf: CF, atticSF: at.v, atticWhy: at.why, baseSF: fe.base, E, ld: 1, flown: D.flown, spouts, label: res.label, src: m.src, wallSet: !!m.wallSet, roofLF, gutLF, noGut, roofSF, wallLF, wallLFg: wallLF, wallSF, wallSFg: wallSF, slopeSF, pitch, rise, eave: D.eave, peak: D.peak, sides, edited };
-  const lo = last.low = { gut: low(gutLF, E.gut), roof: low(roofLF, E.gut), wall: low(wallLF, E.lf), sf: low(wallSF, E.sf), roofSF: low(roofSF, E.sf), attic: low(at.v, E.sf), base: low(fe.base, E.sf) };
+  const lo = last.low = { gut: low(gutLF, E.gut), roof: low(roofLF, E.gut), wall: low(wallLF, E.lf), sf: low(wallSF, E.sf), roofSF: low(roofSF, E.sf), slope: low(slopeSF, E.sf), attic: low(at.v, E.sf), base: low(fe.base, E.sf) };
   $('lines').textContent = 'Yellow: ' + (m.edited ? 'the roof edge you fixed (it started as the lidar outline)' : 'the roof edge in the lidar') + '. White: ' + (m.wallSet ? 'walls you moved' : 'walls, ' + OVER + ' ft inside it') + '. Version ' + VER + '.';
   $('out').innerHTML =
     '<h2>' + esc(res.label) + '</h2>' +
@@ -377,15 +383,15 @@ function report0() {
     '<tr><td>Attic sq ft (est.)</td><td>' + nE(lo.attic) + '<small class="hint"> · ' + esc(at.why) + '</small></td></tr>' +
     '<tr><td>Basement / crawl sq ft (est.)<div class="pcts" role="group" aria-label="Basement or crawl space, share of the foundation">' + [100, 75, 50, 25].map(v => '<button type="button" data-bpct="' + v + '" aria-pressed="' + (fe.pct === v) + '">' + v + '%</button>').join('') + '</div></td><td>' + (fe.slab ? 'none (slab)' : nE(lo.base) + '<small class="hint"> · ' + Math.round(fe.baseWhy.r * 100) + '% of the ' + nE(low(wallSF, E.sf)) + ' sq ft foundation, ' + esc(fe.baseWhy.why) + (fe.pct ? '' : '. Tap a % to set it') + '</small>') + '</td></tr>' +
     '<tr><td>Roof footprint (from above)</td><td>' + nE(lo.roofSF) + ' sq ft</td></tr>' +
-    '<tr><td>Sloped roof surface</td><td>' + nE(slopeSF) + ' sq ft</td></tr>' +
+    '<tr><td>Sloped roof surface</td><td>' + nE(lo.slope) + ' sq ft</td></tr>' +
     '<tr><td>Usual pitch</td><td>about ' + rise + '/12 (' + Math.round(pitch) + '°)</td></tr>' +
     '<tr><td>Height</td><td>roof edge about ' + n0(D.eave) + ' ft, highest point about ' + n0(D.peak) + ' ft</td></tr>' +
     (sides.length ? '<tr><td>Sides, roof edge</td><td>' + sides.filter(s => s >= 1).map(fmtL).join(', ') + '</td></tr>' : '') +
     '<tr><td>How sure</td><td>' + esc(E.why.map(w => w[1] + ' (±' + Math.round(w[0]) + '%)').join('; ') + (m.wallSet || CAL ? '' : '; structure uses a ' + OVER + ' ft overhang guess')) + '</td></tr>' +
     '<tr><td>Lidar</td><td>USGS, flown ' + esc(D.flown) + '. Anything built after that isn\'t in it. Porch roofs count as roof.</td></tr>' +
-    '<tr><td>Outline</td><td>' + (m.src === 'map' ? 'Live map: walls ' + (m.wallSet ? 'moved by you' : OVER + ' ft inside the roof edge') : edited ? 'Fixed by hand on the lidar view' : 'As lidar shows it') + (D.split ? '. Attached home: cut at the property line' : '') + '</td></tr>' +
+    '<tr><td>Outline</td><td>' + (m.src === 'map' ? 'Live map: walls ' + (m.wallSet ? 'moved by you' : OVER + ' ft inside the roof edge') : (edited ? 'Fixed by hand' : 'As lidar shows it') + (m.wallSet ? ', walls moved by you' : '')) + (D.split ? '. Attached home: cut at the property line' : '') + '</td></tr>' +
     '</tbody></table>' +
-    '<p class="hint">' + (m.src === 'map' ? 'White = walls (' + (m.wallSet ? 'moved by you' : OVER + ' ft inside the roof edge') + '). Yellow numbers = roof edge lengths as drawn; tap Roof edge to see the line. Orange = no gutter.' : 'Yellow numbers = roof edge lengths as drawn. Orange dashed = no gutter. Dashed white = structure, estimated ' + OVER + ' ft inside the roof edge.') + ' Check one wall on site.</p>' +
+    '<p class="hint">' + (m.src === 'map' ? 'White = walls (' + (m.wallSet ? 'moved by you' : OVER + ' ft inside the roof edge') + '). Yellow numbers = roof edge lengths as drawn; tap Roof edge to see the line. Orange = no gutter.' : 'Yellow numbers = roof edge lengths as drawn. Orange dashed = no gutter. Dashed white = ' + (m.wallSet ? 'walls, moved by you.' : 'structure, estimated ' + OVER + ' ft inside the roof edge.')) + ' Check one wall on site.</p>' +
     '<div class="row"><button class="pri" id="copy">Copy for the notes</button><button id="copygraph">Copy for the graph</button><button id="copyimg">Copy picture</button></div>' +
     actHTML(last);
   $('copy').onclick = copyNotes; $('copygraph').onclick = copyGraph; $('copyimg').onclick = copyPic;
@@ -403,7 +409,7 @@ function pct(auto, hand) { return (auto - hand) / hand * 100 }
 function calibrate() {
   const T0 = ARCH.filter(h => h.final && h.final.ld && !h.final.wallSet && h.final.roofLF > 0 && ((h.actual && h.actual.structLF) || h.hand) > 0).map(h => ({ label: h.label, roof: h.final.roofLF, hand: (h.actual && h.actual.structLF) || h.hand, wall: h.final.wallLF })), seen = new Set(T0.map(t => houseKey(t.label))); // houses measured from Google before lidar teach nothing here
   // archive houses whose walls you traced on the live map count too: the traced walls are the true structure for that roof edge
-  const T1 = ARCH.filter(h => h.final && h.final.ld && h.final.wallSet && h.final.src === 'map' && h.final.roofLF > 0 && h.final.wallLF > 0 && !seen.has(h.k)).map(h => ({ label: h.label, roof: h.final.roofLF, hand: h.final.wallLF, wall: (h.auto && h.auto.wallLF) || h.final.wallLF, map: 1 }));
+  const T1 = ARCH.filter(h => h.final && h.final.ld && h.final.wallSet && h.final.roofLF > 0 && h.final.wallLF > 0 && !seen.has(h.k)).map(h => ({ label: h.label, roof: h.final.roofLF, hand: h.final.wallLF, wall: (h.auto && h.auto.wallLF) || h.final.wallLF, map: 1 }));
   const T = T0.concat(T1), med = a => { const b = a.slice().sort((x, y) => x - y), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2 };
   if (T.length < 3) { OVER = OVER0; CAL = null; return }
   const d = T.map(t => (t.roof - t.hand) / 8), clamp = v => Math.max(0, Math.min(4, v));
@@ -437,7 +443,7 @@ function showTests() {
 function notesText() {
   const L = last; if (!L) return '';
     return [L.label, (L.conf ? 'Confidence: ' + L.conf.score + '/100, ' + TIER[L.conf.tier] + (L.conf.tier === 'manual' ? ' (do not quote)' : '') + '\n' : '') + LOWNOTE + '\n' + 'Gutters: ' + nE(L.low.gut) + ' LF (range ' + rng(L.gutLF, L.E.gut) + ')' + (L.noGut ? ' (' + L.noGut + ' roof edge' + (L.noGut > 1 ? 's' : '') + ' without gutter)' : ''), 'Downspouts (est.): ' + L.spouts, 'Roof edge, all sides: ' + nE(L.low.roof) + ' LF', (L.wallSet ? 'Structure (traced on map): ' : 'Structure (est. ' + OVER + ' ft inside roof edge): ') + nE(L.low.wall) + ' LF (range ' + rng(L.wallLFg, L.E.lf) + ')', 'Structure sq ft' + (L.wallSet ? '' : ' (est.)') + ': ' + nE(L.low.sf) + ' (range ' + rng(L.wallSFg, L.E.sf) + ')', 'Roof footprint: ' + nE(L.low.roofSF) + ' sq ft', 'Attic sq ft (' + L.atticWhy + '): ' + nE(L.low.attic)]
-    .concat(L.slopeSF ? ['Sloped roof surface: ' + nE(L.slopeSF) + ' sq ft'] : [], L.pitch ? ['Average pitch: about ' + L.rise + '/12'] : [], ['Source: Magic Measure (USGS lidar, flown ' + L.flown + ')' + (L.edited ? ', outline adjusted by hand' : '') + '. Verify on site.']).join('\n');
+    .concat(L.slopeSF ? ['Sloped roof surface: ' + nE(L.low.slope) + ' sq ft'] : [], L.pitch ? ['Average pitch: about ' + L.rise + '/12'] : [], ['Source: Magic Measure (USGS lidar, flown ' + L.flown + ')' + (L.edited ? ', outline adjusted by hand' : '') + '. Verify on site.']).join('\n');
 }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); return true } catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy') } catch (x) {} a.remove(); return ok } }
 // ---- Copy for the graph: the numbers plus the outlines in feet (north up, y down), for the Property graph to draw on its grid.
@@ -448,7 +454,7 @@ function shapeFt() {
     const r = pathArr(G.roof), w = pathArr(G.wall); if (r.length < 3) return null;
     const lat0 = r[0].lat(), lng0 = r[0].lng(), R = 6371008.8 * M2FT, k = Math.PI / 180, c = Math.cos(lat0 * k);
     const f = p => [(p.lng() - lng0) * k * R * c, -(p.lat() - lat0) * k * R];
-    return { roof: r.map(f), wall: w.length > 2 ? w.map(f) : null, at: p => { const q = px2ll(p, S.res); return f({ lat: () => q.lat, lng: () => q.lng }) } };
+    return { roof: r.map(f), wall: w.length > 2 ? w.map(f) : null, at: p => { const q = onMap(p); return f({ lat: () => q.lat, lng: () => q.lng }) } };
   }
   if (!S || S.P.length < 3) return null;
   return { roof: S.P.map(p => [ftOf(p[0]), ftOf(p[1])]), wall: wallPx().map(p => [ftOf(p[0]), ftOf(p[1])]), at: p => [ftOf(p[0]), ftOf(p[1])] };
@@ -510,7 +516,7 @@ function mapMeasures() {
 }
 async function showView(v) {
   ['photo', 'map'].forEach(k => $('v-' + k).setAttribute('aria-pressed', String(k === v)));
-  if (v === 'photo') { view = 'photo'; $('cvbox').hidden = false; $('mapbox').hidden = true; if (S) report(); return }
+  if (v === 'photo') { view = 'photo'; $('cvbox').hidden = false; $('mapbox').hidden = true; if (S) { draw(); report() } return }
   if (!S || S.P.length < 3) return false;
   try { status('Loading the live map…'); await loadMaps() } catch (e) { status(e.message + ' Showing the lidar view instead.', true); showView('photo'); return false }
   view = 'map'; $('cvbox').hidden = true; $('mapbox').hidden = false;
@@ -518,10 +524,8 @@ async function showView(v) {
   status('To fix the outline, tap Roof edge or Walls.'); report(); return true;
 }
 function buildMap() {
-  const res = S.res; G.res = res; G.gut = S.gut.slice(); G.wallSet = false; G.edited = G.moved = G.moving = false;
-  let roofLL = S.P.map(p => LL(px2ll(p, res))), wallLL = wallPx().map(p => LL(px2ll(p, res)));
-  if (RESTORE && RESTORE.res === res) { const v = RESTORE.s, toLL = a => a.map(([lat, lng]) => LL({ lat, lng })); RESTORE = null; // back from the archive
-    roofLL = toLL(v.roof); if (v.wall && v.wall.length >= 3 && v.wallSet) wallLL = toLL(v.wall); G.gut = v.gut && v.gut.length === roofLL.length ? v.gut.slice() : S.gut.slice(); G.wallSet = !!v.wallSet; G.edited = !!v.edited; G.moved = !!v.moved }
+  G.res = S.res; G.gut = S.gut.slice(); G.wallSet = !!S.wall; G.edited = roofEdited(); G.moving = false;
+  const roofLL = S.P.map(p => LL(onMap(p))), wallLL = wallPx().map(p => LL(onMap(p)));
   const b = new google.maps.LatLngBounds(); roofLL.forEach(p => b.extend(p));
   if (!G.map) {
     G.map = new google.maps.Map($('gmap'), { mapTypeId: 'satellite', tilt: 0, heading: 0, rotateControl: false, mapTypeControl: false, streetViewControl: false, fullscreenControl: true, clickableIcons: false, gestureHandling: 'greedy', maxZoom: 22, disableDoubleClickZoom: true });
@@ -534,6 +538,11 @@ function buildMap() {
   watchPath(G.roof, 'roof'); watchPath(G.wall, 'wall');
   [G.roof, G.wall].forEach(pg => pg.addListener('click', e => polyClick(pg, e))); watchSlide();
   fitHouse(roofLL, b); mapTool(''); mapType('satellite'); mapLabels();
+}
+// What you change on the live map goes back into S after every edit, so the Lidar view, Copy picture and the archive have it too.
+function fromMap() {
+  if (!G.roof || G.res !== S.res) return; const o = S.off || [0, 0], px = pg => pathArr(pg).map(p => ll2px({ lat: p.lat() - o[0], lng: p.lng() - o[1] }, S.res));
+  if (G.edited) S.P = px(G.roof); S.gut = G.gut.slice(); S.wall = G.wallSet ? px(G.wall) : null;
 }
 // Zoom so the house fills the map (Devon, Dec 17 2026: about twice as close as fitBounds' padded fit). fitBounds only steps whole
 // zoom levels with padding, which often leaves the house at half the frame; work the zoom out directly with a few pixels of margin.
@@ -574,7 +583,7 @@ function watchSlide() {
     pg.addListener('dragstart', () => { G.moving = true; was = both.map(pathArr); other.setOptions({ visible: false }); if (G.lab) G.lab.setMap(null) });
     pg.addListener('dragend', () => { if (!was) return; const from = was[i][0], to = pathArr(pg)[0], a = to.lat() - from.lat(), b = to.lng() - from.lng();
       both.forEach((q, j) => { const path = q.getPath(); was[j].forEach((p, n) => path.setAt(n, LL({ lat: p.lat() + a, lng: p.lng() + b }))) });
-      was = null; other.setOptions({ visible: true }); setTimeout(() => { G.moving = false; G.moved = true; drawNoGut(); mapLabels(); report() }, 0) }) });
+      was = null; other.setOptions({ visible: true }); S.off = [(S.off ? S.off[0] : 0) + a, (S.off ? S.off[1] : 0) + b]; setTimeout(() => { G.moving = false; drawNoGut(); mapLabels(); report() }, 0) }) });
 }
 function syncGut() { const n = G.roof.getPath().getLength(); while (G.gut.length < n) G.gut.push(true); G.gut.length = n }
 function drawNoGut() {
@@ -605,7 +614,7 @@ function mapTool(t) {
   if ((t === 'roof' || t === 'slide' || t === 'wall') && G.type !== 'satellite') mapType('satellite');
 }
 function mapType(t) { G.type = t; G.map.setMapTypeId(t); if (t === 'roadmap' && G.map.getZoom() < 19) G.map.setZoom(19); ['satellite', 'roadmap'].forEach(k => $('mt-' + k).setAttribute('aria-pressed', String(k === t))) }
-function resetMap() { if (S) { buildMap(); report(); status('Live map outline reset.') } }
+function resetMap() { if (S) { toLidar(); buildMap(); report(); status('Live map outline reset.') } }
 
 // ---- gutters: the roofline is the gutter line (Devon, Dec 22 2026), so every roof edge counts until you tap it off with Gutters on/off.
 // The marks you leave on a house are still kept on this device (learnFrom), as before.
@@ -741,14 +750,14 @@ function suggest() { // type-ahead: matches street, town, zip or customer name; 
 }
 
 // Shown with every result, so a screenshot tells which version measured. Change it together with ?v= in index.html, which makes phones load the new file.
-const VER = '12/27 E';
+const VER = '12/28 A';
 let busy = false;
 // One address to one house from lidar. Used by Measure and by the Prospector's lists, so both follow the same rules. There is no other source: with no roof in the lidar there is no number.
 const NOROOF = 'No roof found in the lidar at this address. It may be under trees or newer than the survey. Measure by hand.';
 async function run(e) {
   e && e.preventDefault(); if (busy) return; const addr = $('addr').value.trim().split(' — ')[0]; if (!addr) return;
   if (!key) return showKey(true);
-  busy = true; $('go').disabled = true; $('out').innerHTML = ''; $('cvwrap').hidden = true; RUN = null; RESTORE = null;
+  busy = true; $('go').disabled = true; $('out').innerHTML = ''; $('cvwrap').hidden = true; RUN = null;
   try {
     status('Finding the address…'); const g = await geocode(addr);
     status('Reading lidar…'); const h = await LidarRead.house(g, status), rec = FRESH ? null : await houseGet(g.label), res = lidarRes(g.label, g, h, rec && rec.final && rec.final.ld && rec.pick || null), ol = res.ol;
@@ -853,7 +862,7 @@ async function batchRun() {
       try { const r = await listMeasure(it.a); P[preKey(it.a)] = { ok: 1, t: Date.now(), r }; preSave(); return }
       catch (e) { const msg = String(e && e.message || e);
         if (/failed \((429|5\d\d)\)|answered (429|5\d\d)|could not be reached/.test(msg) && tryN < 2) { await new Promise(r => setTimeout(r, 15000 * (tryN + 1))); continue }
-        if (/could not be reached|failed \((429|5\d\d)\)|answered (429|5\d\d)/.test(msg)) { fatal = /could not be reached/.test(msg) ? 'No connection. Tap Continue when you\'re back online.' : 'The free address or lidar service is busy. Nothing is lost. Tap Continue in a few minutes.'; BATCH.i--; return false }
+        if (/could not be reached|failed \((429|5\d\d)\)|answered (429|5\d\d)/.test(msg)) { fatal = /could not be reached/.test(msg) ? 'No connection. Tap Continue when you\'re back online.' : 'The free address or lidar service is busy. Nothing is lost. Tap Continue in a few minutes.'; BATCH.todo.splice(BATCH.i, 0, it); return false } // next in line, also when the other two workers are ahead
         P[preKey(it.a)] = { ok: 0, final: 1, ld: 1, t: Date.now(), err: msg.slice(0, 160) }; preSave(); return }
     }
   };

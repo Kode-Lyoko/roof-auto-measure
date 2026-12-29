@@ -11,8 +11,8 @@ let LP = null;
 async function get(url, what, opt) { // one retry: phones drop connections
   for (let t = 0; ; t++) {
     const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 25000);
-    try { const r = await fetch(url, Object.assign({ signal: ac.signal }, opt)); if (!r.ok) { const e = new Error(what + ' answered ' + r.status + '.'); e.hard = r.status < 500; throw e } return new Uint8Array(await r.arrayBuffer()) }
-    catch (e) { if (t || e.hard) throw new Error(e.hard ? e.message : what + ' could not be reached. Check your connection and search again.'); await new Promise(r => setTimeout(r, 700)) }
+    try { const r = await fetch(url, Object.assign({ signal: ac.signal }, opt)); if (!r.ok) { const e = new Error(what + ' answered ' + r.status + '.'); e.hard = r.status < 500; e.busy = !e.hard && r.status; throw e } return new Uint8Array(await r.arrayBuffer()) }
+    catch (e) { if (t || e.hard) throw new Error(e.hard ? e.message : e.busy ? what + ' is busy (it answered ' + e.busy + '). Try again in a few minutes.' : what + ' could not be reached. Check your connection and search again.'); await new Promise(r => setTimeout(r, 700)) }
     finally { clearTimeout(tm) }
   }
 }
