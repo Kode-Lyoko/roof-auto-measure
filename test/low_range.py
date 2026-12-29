@@ -21,6 +21,7 @@ with sync_playwright() as p:
     got = lambda k: num(re.search(r'\n' + k + r'[^:\n]*: ([\d,]+)', r['copy']).group(1))
     copied = {k: got(k) for k in ('Gutters', 'Roof edge', r'Structure \(', 'Structure sq ft', 'Attic sq ft')}
     check('copied numbers are the same low end', list(copied.values()) == [want['gut'], low(r['roof'], 'gut'), want['wall'], want['sf'], low(r['at'], 'sf')], copied)
+    slope = low(page.evaluate('__am.last.slopeSF'), 'sf'); check('so is the sloped roof surface', got('Sloped roof surface') == slope == num(re.search(r'Sloped roof surface\s+([\d,]+)', r['out']).group(1)), (slope, got('Sloped roof surface')))
     check('the copy says so, and leaves no ± to take off again', 'low end of the likely range' in r['copy'] and '±' not in r['copy'], r['copy'])
     page.wait_for_timeout(1300); f = page.evaluate(DB); check('the archive keeps the measurement itself, for calibration', abs(f['gutLF'] - r['gut']) < .1 and abs(f['wallLFg'] - r['wall']) < .1, (f['gutLF'], f['wallLFg']))
     b.close()

@@ -17,7 +17,7 @@ shed = [(22, -14), (27, -14), (27, -9), (22, -9)]
 HOUSE = dict(roofs=[roof, shed])
 MAPS = """(()=>{class LL{constructor(a,b){this.a=a;this.b=b}lat(){return this.a}lng(){return this.b}}
 class Arr{constructor(v){this.v=v;this.h={}}getArray(){return this.v.slice()}getLength(){return this.v.length}addListener(k,f){this.h[k]=f}setAt(i,p){this.v[i]=p;this.h.set_at&&this.h.set_at(i)}removeAt(i){this.v.splice(i,1);this.h.remove_at&&this.h.remove_at(i)}}
-class Shape{constructor(o){this.p=new Arr(o.paths||o.path||[])}getPath(){return this.p}setPath(v){this.p=new Arr(v)}setMap(){}setEditable(){}setOptions(){}addListener(){}}
+class Shape{constructor(o){this.p=new Arr(o.paths||o.path||[])}getPath(){return this.p}setPath(v){this.p=new Arr(v)}setMap(){}setEditable(){}setOptions(){}addListener(k,f){(this.l=this.l||{})[k]=f}}
 class Bounds{extend(){}}class M{addListener(){}fitBounds(){}setMapTypeId(){}getZoom(){return 20}setZoom(){}}
 const d=(a,b)=>Math.hypot((a.lng()-b.lng())*111320*Math.cos(a.lat()*Math.PI/180),(a.lat()-b.lat())*111320);
 const g={maps:{LatLng:LL,LatLngBounds:Bounds,Map:M,Polygon:Shape,Polyline:Shape,event:{trigger(){}},geometry:{spherical:{computeDistanceBetween:d,computeLength:a=>a.slice(1).reduce((t,p,i)=>t+d(a[i],p),0),computeArea:a=>{const k=111320*Math.cos(a[0].lat()*Math.PI/180);return Math.abs(a.reduce((t,p,i)=>{const q=a[(i+1)%a.length];return t+(p.lng()-a[0].lng())*k*(q.lat()-a[0].lat())*111320-(q.lng()-a[0].lng())*k*(p.lat()-a[0].lat())*111320},0)/2)}}}}};window.google=g;CB})()"""

@@ -23,7 +23,7 @@ Tests: `python3 test/lidar_measure.py` (whole page, checks that Google is never 
 
 ## Fixing the result
 
-The roof edge isn't drawn over the house. It shows in yellow while Fix corners, Gutters on/off, Roof edge or Remove corner is on; tap the button again to hide it. Edges with no gutter stay marked in orange.
+The roof edge isn't drawn over the house. It shows in yellow while Fix corners, Gutters on/off, Roof edge or Remove corner is on; tap the button again to hide it. Edges with no gutter stay marked in orange. Lidar view and Live map show the same outline: a fix in one is there in the other, in the archive, and when you measure the house again. Test: `python3 test/views.py`.
 
 - **Fix corners:** drag a yellow corner; drag a white dot on an edge to add a corner; double-tap a corner to remove it. **Reset** goes back to the lidar outline.
 - **Gutters on/off:** the roofline is the gutter line, so every roof edge counts to start with. Tap an edge to take it off (orange dashed), such as a gable end; Gutter LF then leaves it out. Houses saved before Dec 22 2026 hold guessed marks, so they reopen with every edge counted unless you had ticked "Gutter edges on the outline match the house".
@@ -37,7 +37,7 @@ Every measurement shown, copied or saved for the Prospector is the **low end of 
 
 Tap **Live map** after a measure. The wall outline (white) sits on a live Google map. Tap **Roof edge** to see the roof outline (yellow) and match it to the roof on **Satellite**. The white line follows the roof edge as you drag it. To set the walls yourself, tap **Walls** and drag the white corners; from then on they stay where you put them and give structure LF and sq ft instead of the 1.25 ft estimate. Under the map a line says what each outline is and which version measured it. Gutters on/off, Remove corner and Measure work on the map too.
 
-Lidar and the satellite picture can sit a few feet apart: tap **Move outline** and drag the whole outline onto the roof. The sizes stay the same.
+Lidar and the satellite picture can sit a few feet apart: tap **Move outline** and drag the whole outline onto the roof. The sizes stay the same, and in Lidar view the outline stays on the lidar roof. **Reset** goes back to the lidar outline.
 
 The live map needs Maps JavaScript API enabled on the key.
 
@@ -66,7 +66,7 @@ Every measurement gets a score from 0 to 100 and a tier:
 - **Check on site** (55–79): fill, but verify one wall before quoting.
 - **Measure by hand** (below 55): the graph does not fill; do not quote.
 
-The score starts at 100 minus twice the structure error band, then known problems cap it: the building runs past the area that was read (30), a very small roof (40), trees over the roof edge (45 to 65), a very big roof (50), a pin beside the roof or a rough address (55), an attached home (60), sides that aren't square (60), walls not calibrated yet (60, then 85). Fixing the outline by hand clears all but the last.
+The score starts at 100 minus twice the structure error band, then known problems cap it: the building runs past the area that was read (30), a very small roof (40), trees over the roof edge (45 to 65), a very big roof (50), a pin beside the roof or a rough address (55), an attached home (60), sides that aren't square (60), walls not calibrated yet (60, then 85). Fixing the outline by hand clears all but the last. Turning a gutter off, moving walls or Move outline is not a fix of the roof edge, so those warnings stay.
 
 The score is shown on the results card, written as a `Confidence:` line in "Copy for the notes", and sent as `conf` in the `MM-SHAPE` line of "Copy for the graph". Each saved house keeps its score. Once 8 houses have a score and an on-site structure LF, the accuracy report shows each tier's real miss and offers "Use suggested cut-offs" (saved on this device only).
 
@@ -84,6 +84,6 @@ In the Prospector, **Sell › Pre-estimates › Pre-estimate all** opens this pa
 
 After you tap **Start**, each address gets the same lidar measure as the Measure button. **The list is free:** nothing goes to Google and no key is needed. Addresses come from New Jersey's free lookup, lidar from the USGS public copy. An average house reads about 5 MB, so use Wi-Fi. Best houses come first in the list.
 
-- Three addresses at a time. Stop and continue whenever you like. Results stay on this device for 30 days (`am-pre`) and never go to the archive. Results from before lidar are measured again.
+- Three addresses at a time. Stop and continue whenever you like. If a free service is busy the list stops, and Continue picks up every house that is left (`python3 test/list_busy.py`). Results stay on this device for 30 days (`am-pre`) and never go to the archive. Results from before lidar are measured again.
 - When it's done it saves **pre-estimates-lidar-YYYY-MM-DD.json** (also **Save results for the Prospector** at any time). In the Prospector: Sell › Pre-estimates › **Load results**.
 - **Close this list** removes the list; results stay for 30 days.
